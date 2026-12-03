@@ -1,0 +1,49 @@
+import { route, httpError, clip } from '../lib/util.js';
+import { loadStudy, saveStudy, deriveStatus } from '../lib/study.js';
+import { askJSON, verifyPoints } from '../lib/llm.js';
+import { audiencePrompt } from '../lib/prompts.js';
+
+// Step 1: define the audience and profile it with GWI data.
+export default route(async ({ body }) => {
+  const s = await loadStudy(body.id);
+  const description = clip(body.description, 1200).trim();
+  if (!description) throw httpError(400, 'Describe who you want to hear from');
+  const country = clip(body.country, 80).trim() || 'United Kingdom';
+  const sampleSize = Math.max(1, Math.min(2000, Number(body.sampleSize) || 30));
+  const age = body.age && (body.age.min || body.age.max) ? { min: Number(body.age.min) || null, max: Number(body.age.max) || null } : null;
+  const genders = Array.isArray(body.genders) ? body.genders.filter(Boolean) : [];
+
+  const { system, messages } = audiencePrompt({ description, country, sampleSize, age, genders, topic: clip(body.topic, 300) });
+  const { data, insightMap, mock } = await askJSON({
+    kind: 'audience', system, messages, gwi: true, maxTokens: 4000,
+    mockArgs: { description, country },
+  });
+
+  const { kept, dropped } = verifyPoints(data.profile, insightMap, { mock });
+  const warnings = [...(data.warnings || [])];
+  if (dropped) warnings.push(`${dropped} profile point${dropped > 1 ? 's' : ''} removed because they could not be matched to a GWI source.`);
+
+  s.audience = {
+    description,
+    name: clip(data.name, 120) || 'Audience',
+    who: clip(data.who, 600),
+    market: data.market || country,
+    sampleSize,
+    gwi_audience: data.gwi_audience || null,
+    profile: kept.map((p, i) => ({ label: data.profile?.[i]?.label || 'Insight', ...p })),
+    screener: Array.isArray(data.screener) ? data.screener : [],
+    prolific: {
+      countries: data.prolific?.countries?.length ? data.prolific.countries : [country],
+      age: data.prolific?.age || age,
+      genders: data.prolific?.genders || (genders.length ? genders : null),
+    },
+    feasibility: clip(data.feasibility, 500),
+    warnings,
+  };
+  if (!s.name || s.name === 'Untitled study') s.name = s.audience.name;
+  s.mock = Boolean(mock);
+  // changing the audience invalidates any existing guide approval
+  if (s.guide) { s.guide.version = (s.guide.version || 1) + 1; s.approval = null; }
+  s.status = deriveStatus(s);
+  return saveStudy(s);
+});
