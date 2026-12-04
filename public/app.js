@@ -60,8 +60,7 @@ async function listView() {
 
 // ------------------------------------------------------------------ study shell
 const STEPS = [
-  { key: 'audience', label: 'Audience' },
-  { key: 'task', label: 'Task' },
+  { key: 'audience', label: 'Audience and brief' },
   { key: 'guide', label: 'Discussion guide' },
   { key: 'signoff', label: 'Sign-off' },
   { key: 'deliver', label: 'Deliver' },
@@ -72,7 +71,6 @@ function stepState(s) {
   const has = { audience: !!s.audience, brief: !!s.brief?.objective, guide: !!s.guide, ok: approvedNow(s), drafted: !!s.delivery?.prolificId, live: !!s.delivery?.published };
   return {
     audience: { done: has.audience, open: true },
-    task: { done: has.brief, open: has.audience },
     guide: { done: has.guide, open: has.guide || (has.audience && has.brief) },
     signoff: { done: has.ok, open: has.guide },
     deliver: { done: has.live, open: has.ok || has.drafted },
@@ -81,6 +79,7 @@ function stepState(s) {
 }
 
 async function studyView(id, step) {
+  if (step === 'task') step = 'audience'; // the task step was merged into the audience page
   if (!S || S.id !== id) { show(spinner('Loading study')); S = await api(`/api/study?id=${id}`); }
   else S = await api(`/api/study?id=${id}`);
   const st = stepState(S);
@@ -103,7 +102,7 @@ async function studyView(id, step) {
         h('span', { class: 'n' }, st[x.key].done && x.key !== step ? '✓' : String(i + 1)), x.label)))),
     body,
   );
-  const views = { audience: audienceStep, task: taskStep, guide: guideStep, signoff: signoffStep, deliver: deliverStep, results: (b) => renderResults(S, b) };
+  const views = { audience: audienceStep, guide: guideStep, signoff: signoffStep, deliver: deliverStep, results: (b) => renderResults(S, b) };
   try { await views[step](body); } catch (e) { if (e instanceof AuthError) throw e; body.replaceChildren(errorBanner(e)); }
 }
 
@@ -116,50 +115,113 @@ async function withLoading(target, text, fn) {
   try { return await fn(); } catch (e) { target.replaceChildren(...prev, errorBanner(e)); throw e; }
 }
 
-// ------------------------------------------------------------------ step 1: audience
+// ------------------------------------------------------------------ step 1: audience and brief
 function audienceStep(root) {
   const a = S.audience;
+  const b = S.brief || {};
+  let picked = a?.gwi_audience?.saved ? { id: a.gwi_audience.id, name: a.gwi_audience.name, description: a.gwi_audience.description || '' } : null;
+
+  // saved GWI audiences
+  const search = h('input', { type: 'text', placeholder: 'Search your saved GWI audiences', 'aria-label': 'Search saved GWI audiences' });
+  const results = h('div', { class: 'stack' });
+  const pickedBox = h('div');
+  const TYPE = { authored: 'My audience', shared: 'Shared', curated: 'GWI audience' };
+  const drawPicked = () => {
+    pickedBox.replaceChildren(picked ? h('div', { class: 'banner ok row between' },
+      h('div', null, h('strong', null, picked.name), picked.description ? h('div', { class: 'small muted' }, picked.description) : null),
+      h('button', { class: 'link-btn small', onclick: () => { picked = null; drawPicked(); drawResults(lastList); } }, 'Clear')) : null);
+  };
+  let lastList = null;
+  const drawResults = (r) => {
+    lastList = r;
+    if (!r) return results.replaceChildren();
+    if (!r.available) return results.replaceChildren(h('p', { class: 'small muted' }, r.reason || 'Saved audiences are not available right now. Describe the audience below instead.'));
+    if (!r.audiences.length) return results.replaceChildren(h('p', { class: 'small muted' }, 'No saved audiences matched. Try another search, or describe the audience below.'));
+    results.replaceChildren(...r.audiences.map((x) => h('button', {
+      type: 'button', class: `aud-opt${picked?.id === x.id ? ' on' : ''}`, 'aria-pressed': picked?.id === x.id ? 'true' : 'false',
+      onclick: () => { picked = { id: x.id, name: x.name, description: x.description }; drawPicked(); drawResults(null); },
+    }, h('span', { class: 'aud-name' }, x.name), chip(TYPE[x.type] || x.type), x.description ? h('span', { class: 'small muted aud-desc' }, x.description) : null)));
+  };
+  const load = async () => {
+    results.replaceChildren(h('p', { class: 'small muted' }, 'Loading your GWI audiences. This can take a few seconds.'));
+    try { drawResults(await api(`/api/gwi-audiences?q=${encodeURIComponent(search.value.trim())}`)); }
+    catch (e) { if (e instanceof AuthError) throw e; results.replaceChildren(errorBanner(e)); }
+  };
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); load(); } });
+  drawPicked();
+
+  // audience details
   const desc = h('textarea', { placeholder: 'For example: UK adults who watch Netflix and have thought about cancelling a streaming subscription', value: a?.description || '' });
-  const topic = h('input', { type: 'text', placeholder: 'For example: streaming subscriptions and ads', value: S.brief?.topicLabel || '' });
   const country = h('select', null, COUNTRIES.map((c) => h('option', { value: c, selected: (a?.market || 'United Kingdom') === c }, c)));
   const size = h('input', { type: 'number', min: 1, max: 2000, value: a?.sampleSize || 30 });
   const ageMin = h('input', { type: 'number', min: 18, max: 99, placeholder: 'Min', value: a?.prolific?.age?.min || '' });
   const ageMax = h('input', { type: 'number', min: 18, max: 99, placeholder: 'Max', value: a?.prolific?.age?.max || '' });
   const genders = ['Female', 'Male'].map((g) => ({ g, el: h('input', { type: 'checkbox', checked: (a?.prolific?.genders || []).includes(g) }) }));
+
+  // brief
+  const objective = h('textarea', { placeholder: 'For example: Understand what makes UK viewers keep or cancel a streaming subscription, and how they feel about an ad-supported tier.', value: b.objective || '' });
+  const decisions = h('textarea', { placeholder: 'For example: Pricing and the messaging for our ad tier launch.', value: b.decisions || '', style: 'min-height:64px' });
+  const topics = h('textarea', { placeholder: 'One topic per line, for example:\nHow they choose what to watch\nPrice and cancelling\nAttitudes to ads', value: (b.topics || []).join('\n') });
+  const avoid = h('input', { type: 'text', placeholder: 'Optional: sensitive subjects or things not to ask', value: b.avoid || '' });
+  const minutes = h('select', null, [8, 10, 12, 15, 20].map((m) => h('option', { value: m, selected: (b.minutes || 12) === m }, `${m} minutes`)));
   const out = h('div', { class: 'stack-lg' });
 
+  const briefPatch = () => ({ objective: objective.value, decisions: decisions.value, topics: topics.value.split('\n').map((x) => x.trim()).filter(Boolean), avoid: avoid.value, minutes: Number(minutes.value) });
+
   const define = async () => {
-    if (!desc.value.trim()) { out.replaceChildren(errorBanner(new Error('Describe who you want to hear from first.'))); return; }
+    if (!picked && !desc.value.trim()) { out.replaceChildren(errorBanner(new Error('Choose a saved GWI audience or describe who you want to hear from first.'))); return; }
     const form = [...root.childNodes];
     root.replaceChildren(spinner('Defining the audience and profiling it with live GWI data. This usually takes up to a minute.'));
     try {
+      S = await api('/api/study', { id: S.id, patch: { brief: briefPatch() } });
       S = await api('/api/audience', {
-        id: S.id, description: desc.value, country: country.value, sampleSize: Number(size.value) || 30,
-        age: { min: ageMin.value, max: ageMax.value }, genders: genders.filter((x) => x.el.checked).map((x) => x.g), topic: topic.value,
+        id: S.id, description: desc.value, country: country.value, sampleSize: Number(size.value) || 30, savedAudience: picked,
+        age: { min: ageMin.value, max: ageMax.value }, genders: genders.filter((x) => x.el.checked).map((x) => x.g), topic: objective.value.slice(0, 280),
       });
-      if (topic.value) S = await api('/api/study', { id: S.id, patch: { brief: { topicLabel: topic.value } } });
       rerender('audience');
+    } catch (e) { root.replaceChildren(...form); out.replaceChildren(errorBanner(e)); }
+  };
+
+  const buildGuide = async (saveAudience) => {
+    if (!objective.value.trim()) { out.replaceChildren(errorBanner(new Error('Describe the research objective first.'))); objective.focus(); return; }
+    if (S.guide && !confirm('This replaces the current guide, including any edits you made. Continue?')) return;
+    if (!(await saveAudience())) return;
+    const form = [...root.childNodes];
+    root.replaceChildren(spinner('Building the discussion guide from live GWI data. This usually takes one to two minutes.'));
+    try {
+      S = await api('/api/study', { id: S.id, patch: { brief: briefPatch() } });
+      S = await api('/api/guide', { id: S.id, action: 'generate' });
+      go(`#/s/${S.id}/guide`);
     } catch (e) { root.replaceChildren(...form); out.replaceChildren(errorBanner(e)); }
   };
 
   root.replaceChildren(h('div', { class: 'stack-lg' },
     h('div', { class: 'card pad-lg stack' },
       h('h2', { class: 'h4' }, 'Who do you want to hear from?'),
-      field('Audience', desc, 'Describe it in plain words. GWI data then defines and profiles it, and the interviewer screens for it.'),
-      field('What will you ask them about?', topic, 'Optional. Makes the GWI profile more relevant.'),
+      h('div', { class: 'stack' },
+        h('span', { class: 'lab', style: 'display:block;font-size:14px;font-weight:600' }, 'Use a saved GWI audience'),
+        h('div', { class: 'row', style: 'flex-wrap:nowrap' }, search, button('Search', { kind: 'secondary', onclick: load })),
+        h('p', { class: 'small muted' }, 'Pick one you or your team already built in GWI. Leave empty to describe a new audience instead.'),
+        pickedBox, results),
+      field(picked ? 'Anything to add (optional)' : 'Or describe the audience', desc, 'Describe it in plain words. GWI data then defines and profiles it, and the interviewer screens for it.'),
       h('div', { class: 'grid three' },
         field('Market', country), field('Completes wanted', size, 'Number of finished interviews.'),
         field('Age range', h('div', { class: 'row', style: 'flex-wrap:nowrap' }, ageMin, ageMax), 'Optional Prolific pre-filter.')),
       h('div', null, h('span', { class: 'lab', style: 'display:block;font-size:14px;font-weight:600;margin-bottom:6px' }, 'Gender pre-filter (optional)'),
-        h('div', { class: 'row' }, genders.map((x) => h('label', { class: 'check' }, x.el, x.g)))),
-      h('div', null, button(a ? 'Redefine audience' : 'Define audience', { onclick: define, icon: true })),
-      out,
-    ),
-    a ? audienceCard(a) : null,
+        h('div', { class: 'row' }, genders.map((x) => h('label', { class: 'check' }, x.el, x.g))))),
+    h('div', { class: 'card pad-lg stack-lg' },
+      h('h2', { class: 'h4' }, 'What do you need to learn?'),
+      field('Research objective', objective, 'The one question this research has to answer.'),
+      field('Decisions it informs', decisions),
+      field('Topics to cover', topics),
+      h('div', { class: 'grid two' }, field('Interview length', minutes), field('Be careful about', avoid))),
+    out,
+    h('div', null, button(a ? 'Redefine audience' : 'Define audience', { onclick: define, icon: true })),
+    a ? audienceCard(a, buildGuide) : null,
   ));
 }
 
-function audienceCard(a) {
+function audienceCard(a, onBuild) {
   const name = h('input', { type: 'text', value: a.name });
   const who = h('textarea', { value: a.who });
   const countries = h('input', { type: 'text', value: (a.prolific?.countries || []).join(', ') });
@@ -204,48 +266,13 @@ function audienceCard(a) {
       button('Add a screener question', { kind: 'secondary', onclick: () => { screener.push({ id: `S${screener.length + 1}`, criterion: '', ask: '', qualify_if: '' }); drawScreener(); } }),
       field('Prolific country filter', countries, 'Comma separated. Matched to Prolific\'s own country names when you create the draft.')),
     msg,
-    h('div', { class: 'row' }, button('Save and continue', { onclick: async () => { if (await save()) go(`#/s/${S.id}/task`); } }, { icon: true }), button('Save', { kind: 'secondary', onclick: save })),
+    h('div', { class: 'row' }, button(S.guide ? 'Rebuild discussion guide' : 'Build discussion guide', { onclick: () => onBuild(save) }, { icon: true }), S.guide ? button('Back to current guide', { kind: 'secondary', onclick: () => go(`#/s/${S.id}/guide`) }) : null, button('Save', { kind: 'secondary', onclick: save })),
   );
 }
 
-// ------------------------------------------------------------------ step 2: task
-function taskStep(root) {
-  const b = S.brief || {};
-  const objective = h('textarea', { placeholder: 'For example: Understand what makes UK viewers keep or cancel a streaming subscription, and how they feel about an ad-supported tier.', value: b.objective || '' });
-  const decisions = h('textarea', { placeholder: 'For example: Pricing and the messaging for our ad tier launch.', value: b.decisions || '', style: 'min-height:64px' });
-  const topics = h('textarea', { placeholder: 'One topic per line, for example:\nHow they choose what to watch\nPrice and cancelling\nAttitudes to ads', value: (b.topics || []).join('\n') });
-  const avoid = h('input', { type: 'text', placeholder: 'Optional: sensitive subjects or things not to ask', value: b.avoid || '' });
-  const minutes = h('select', null, [8, 10, 12, 15, 20].map((m) => h('option', { value: m, selected: (b.minutes || 12) === m }, `${m} minutes`)));
-  const msg = h('div');
-
-  const build = async () => {
-    if (!objective.value.trim()) { msg.replaceChildren(errorBanner(new Error('Describe the research objective first.'))); return; }
-    if (S.guide && !confirm('This replaces the current guide, including any edits you made. Continue?')) return;
-    const form = [...root.childNodes];
-    root.replaceChildren(spinner('Building the discussion guide from live GWI data. This usually takes one to two minutes.'));
-    try {
-      S = await api('/api/study', { id: S.id, patch: { brief: { objective: objective.value, decisions: decisions.value, topics: topics.value.split('\n').map((x) => x.trim()).filter(Boolean), avoid: avoid.value, minutes: Number(minutes.value) } } });
-      S = await api('/api/guide', { id: S.id, action: 'generate' });
-      go(`#/s/${S.id}/guide`);
-    } catch (e) { root.replaceChildren(...form); msg.replaceChildren(errorBanner(e)); }
-  };
-
-  root.replaceChildren(h('div', { class: 'card pad-lg stack-lg' },
-    h('h2', { class: 'h4' }, 'What do you need to learn?'),
-    field('Research objective', objective, 'The one question this research has to answer.'),
-    field('Decisions it informs', decisions),
-    field('Topics to cover', topics),
-    h('div', { class: 'grid two' }, field('Interview length', minutes), field('Be careful about', avoid)),
-    msg,
-    h('div', { class: 'row' },
-      button(S.guide ? 'Rebuild guide from GWI data' : 'Build discussion guide', { onclick: build, icon: true }),
-      S.guide ? button('Back to current guide', { kind: 'secondary', onclick: () => go(`#/s/${S.id}/guide`) }) : null),
-  ));
-}
-
-// ------------------------------------------------------------------ step 3: guide
+// ------------------------------------------------------------------ step 2: guide
 function guideStep(root) {
-  if (!S.guide) { root.replaceChildren(h('div', { class: 'card empty' }, h('p', { class: 'h4' }, 'No guide yet'), button('Define the task', { onclick: () => go(`#/s/${S.id}/task`) }))); return; }
+  if (!S.guide) { root.replaceChildren(h('div', { class: 'card empty' }, h('p', { class: 'h4' }, 'No guide yet'), button('Set up the audience and brief', { onclick: () => go(`#/s/${S.id}/audience`) }))); return; }
   const G = structuredClone(S.guide);
   let dirty = false;
   const listBox = h('div', { class: 'stack-lg' });
@@ -319,14 +346,14 @@ function guideStep(root) {
       h('div', null, button('Revise guide', { kind: 'secondary', onclick: revise }))),
     h('div', { class: 'banner' }, 'Any change to the guide voids sign-off. You approve the final version in the next step.'),
     h('div', { class: 'row' }, button('Continue to sign-off', { onclick: () => { if (dirty) { msg.replaceChildren(errorBanner(new Error('Save your edits first.'))); window.scrollTo({ top: 0, behavior: 'smooth' }); } else go(`#/s/${S.id}/signoff`); }, icon: true }),
-      button('Rebuild from task', { kind: 'secondary', onclick: () => go(`#/s/${S.id}/task`) })),
+      button('Edit audience and brief', { kind: 'secondary', onclick: () => go(`#/s/${S.id}/audience`) })),
   ));
   saveBar.append(h('div', { class: 'wrap' }, h('div', { class: 'h5' }, 'You have unsaved changes'), button('Save changes', { onclick: saveAll })));
   document.body.append(saveBar);
   window.addEventListener('hashchange', () => saveBar.remove(), { once: true });
 }
 
-// ------------------------------------------------------------------ step 4: sign-off
+// ------------------------------------------------------------------ step 3: sign-off
 function signoffStep(root) {
   const g = S.guide;
   if (!g) { go(`#/s/${S.id}/guide`); return; }
@@ -369,7 +396,7 @@ function signoffStep(root) {
   ));
 }
 
-// ------------------------------------------------------------------ step 5: deliver (Prolific)
+// ------------------------------------------------------------------ step 4: deliver (Prolific)
 async function deliverStep(root) {
   root.replaceChildren(spinner('Loading delivery'));
   const info = await api(`/api/launch?id=${S.id}`);

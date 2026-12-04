@@ -27,15 +27,19 @@ with sync_playwright() as p:
     page.get_by_role("button", name="New study").click()
     page.wait_for_selector("textarea")
     page.locator("textarea").first.fill("UK adults who watch Netflix and have thought about cancelling a streaming subscription")
+    # saved GWI audience picker
+    page.get_by_role("button", name="Search").click()
+    page.wait_for_selector(".aud-opt")
+    page.locator(".aud-opt", has_text="Streaming cancellers").click()
+    page.locator(".banner.ok", has_text="Streaming cancellers").wait_for()
+    page.locator("textarea").nth(1).fill("Understand what makes UK viewers keep or cancel a streaming subscription, and how they feel about ads.")
+    page.locator("textarea").nth(2).fill("Pricing and ad tier messaging")
+    shot(page, "02-brief")
     page.get_by_role("button", name="Define audience").click()
     page.wait_for_selector("text=What GWI tells us about them", timeout=20000)
     shot(page, "02-audience")
 
-    # 3 task -> guide
-    page.get_by_role("button", name="Save and continue").click()
-    page.wait_for_selector("text=What do you need to learn?")
-    page.locator("textarea").nth(0).fill("Understand what makes UK viewers keep or cancel a streaming subscription, and how they feel about ads.")
-    page.locator("textarea").nth(1).fill("Pricing and ad tier messaging")
+    # build guide from the same page
     page.get_by_role("button", name="Build discussion guide").click()
     page.wait_for_selector("text=Opening message", timeout=20000)
     shot(page, "03-guide")

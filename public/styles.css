@@ -169,3 +169,9 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--pink-80); o
 .composer .wrap { display: flex; gap: 12px; align-items: flex-end; }
 .composer textarea { min-height: 60px; max-height: 180px; border-radius: 30px; padding: 17px 22px; resize: none; }
 @media (prefers-reduced-motion: reduce) { .spinner, .typing i { animation: none; } .progress > div { transition: none; } }
+
+.aud-opt { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; text-align: left; width: 100%; padding: 12px 16px; border: 1px solid var(--n40); border-radius: 14px; background: var(--n0); color: var(--n100); font: inherit; cursor: pointer; align-items: center; }
+.aud-opt:hover { border-color: var(--n100); }
+.aud-opt.on { border-color: var(--pink-80); box-shadow: 0 0 0 2px var(--pink-80) inset; }
+.aud-name { font-weight: 600; }
+.aud-desc { grid-column: 1 / -1; }

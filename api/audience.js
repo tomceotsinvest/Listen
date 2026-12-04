@@ -3,20 +3,22 @@ import { loadStudy, saveStudy, deriveStatus } from '../lib/study.js';
 import { askJSON, verifyPoints } from '../lib/llm.js';
 import { audiencePrompt } from '../lib/prompts.js';
 
-// Step 1: define the audience and profile it with GWI data.
+// Step 1 (audience and brief): define the audience and profile it with GWI data.
 export default route(async ({ body }) => {
   const s = await loadStudy(body.id);
-  const description = clip(body.description, 1200).trim();
-  if (!description) throw httpError(400, 'Describe who you want to hear from');
+  const sv = body.savedAudience;
+  const saved = sv && /^[0-9a-f-]{36}$/i.test(String(sv.id || '')) ? { id: sv.id, name: clip(sv.name, 160), description: clip(sv.description, 400) } : null;
+  const description = clip(body.description, 1200).trim() || (saved ? saved.name : '');
+  if (!description) throw httpError(400, 'Choose a saved GWI audience or describe who you want to hear from');
   const country = clip(body.country, 80).trim() || 'United Kingdom';
   const sampleSize = Math.max(1, Math.min(2000, Number(body.sampleSize) || 30));
   const age = body.age && (body.age.min || body.age.max) ? { min: Number(body.age.min) || null, max: Number(body.age.max) || null } : null;
   const genders = Array.isArray(body.genders) ? body.genders.filter(Boolean) : [];
 
-  const { system, messages } = audiencePrompt({ description, country, sampleSize, age, genders, topic: clip(body.topic, 300) });
+  const { system, messages } = audiencePrompt({ description, country, sampleSize, age, genders, topic: clip(body.topic, 300), saved });
   const { data, insightMap, mock } = await askJSON({
     kind: 'audience', system, messages, gwi: true, maxTokens: 4000,
-    mockArgs: { description, country },
+    mockArgs: { description, country, saved },
   });
 
   const { kept, dropped } = verifyPoints(data.profile, insightMap, { mock });
@@ -29,7 +31,7 @@ export default route(async ({ body }) => {
     who: clip(data.who, 600),
     market: data.market || country,
     sampleSize,
-    gwi_audience: data.gwi_audience || null,
+    gwi_audience: saved ? { found: true, id: saved.id, name: saved.name, description: saved.description, saved: true } : (data.gwi_audience || null),
     profile: kept.map((p, i) => ({ label: data.profile?.[i]?.label || 'Insight', ...p })),
     screener: Array.isArray(data.screener) ? data.screener : [],
     prolific: {
