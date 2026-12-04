@@ -1,6 +1,6 @@
 // Tests for the parts that need no live keys: GWI source verification, JSON extraction, Prolific request shape.
 import assert from 'node:assert/strict';
-import { buildInsightMap, verifyPoints } from '../lib/llm.js';
+import { buildInsightMap, verifyPoints, parseMetrics } from '../lib/llm.js';
 import { extractJSON, deepClean } from '../lib/util.js';
 
 let n = 0;
@@ -27,6 +27,13 @@ t('verified points keep exact GWI wording, fabricated ones are dropped', () => {
   assert.equal(kept.length, 1);
   assert.equal(kept[0].text, '39% more likely to stream daily.');
   assert.equal(dropped, 2);
+});
+
+t('metrics are parsed from the GWI sentence, not the model', () => {
+  assert.deepEqual(parseMetrics('39% more likely than the average person to stream daily.'), { share: null, index: 39 });
+  assert.deepEqual(parseMetrics('25% of people prefer horror series, making them 20% more likely to prefer this genre.'), { share: 25, index: 20 });
+  assert.deepEqual(parseMetrics('55% feel neutral about ads, making them 1.1% less likely to feel this way.'), { share: 55, index: -1.1 });
+  assert.deepEqual(parseMetrics('No figures here.'), { share: null, index: null });
 });
 
 t('JSON extraction handles fences and chatter', () => {

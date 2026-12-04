@@ -228,6 +228,7 @@ function audienceCard(a, onBuild) {
   const screener = (a.screener || []).map((x) => ({ ...x }));
   const list = h('div', { class: 'stack' });
   const msg = h('div');
+  const use = new Set((a.profile || []).filter((p) => p.use !== false).map((p) => p.url));
 
   const drawScreener = () => list.replaceChildren(...screener.map((s, i) => h('div', { class: 'q-card' },
     h('div', { class: 'row between' }, chip(s.id || `S${i + 1}`), h('button', { class: 'link-btn danger small', onclick: () => { screener.splice(i, 1); drawScreener(); } }, 'Remove')),
@@ -239,7 +240,7 @@ function audienceCard(a, onBuild) {
   const save = async () => {
     try {
       S = await api('/api/study', { id: S.id, patch: { audience: {
-        name: name.value, who: who.value, screener: screener.filter((s) => s.criterion.trim() || s.ask.trim()).map((s, i) => ({ ...s, id: s.id || `S${i + 1}` })),
+        profileUse: [...use], name: name.value, who: who.value, screener: screener.filter((s) => s.criterion.trim() || s.ask.trim()).map((s, i) => ({ ...s, id: s.id || `S${i + 1}` })),
         prolific: { countries: countries.value.split(',').map((x) => x.trim()).filter(Boolean), age: a.prolific?.age || null, genders: a.prolific?.genders || null },
       } } });
       msg.replaceChildren(h('div', { class: 'banner ok' }, 'Saved.'));
@@ -253,12 +254,7 @@ function audienceCard(a, onBuild) {
       field('Audience name', name), field('Who they are', who),
       a.feasibility ? h('p', { class: 'muted' }, a.feasibility) : null,
       (a.warnings || []).map((w) => h('div', { class: 'banner' }, w))),
-    h('div', { class: 'card pad-lg' },
-      h('h2', { class: 'h4' }, 'What GWI tells us about them'),
-      h('p', { class: 'small muted', style: 'margin:4px 0 12px' }, 'Every figure links to its GWI source. These feed the discussion guide.'),
-      (a.profile || []).length
-        ? a.profile.map((p) => h('div', { class: 'point' }, h('div', null, h('div', { class: 'lab' }, p.label), h('div', null, p.text)), sourceLink(p.url)))
-        : h('p', { class: 'muted' }, 'No verified GWI data points came back for this audience.')),
+    insightsCard(a, use),
     h('div', { class: 'card pad-lg stack' },
       h('h2', { class: 'h4' }, 'Screener'),
       h('p', { class: 'small muted' }, 'Prolific can only pre-filter on basic demographics. Anything about behavior is checked by the interviewer in the first minute, and people who don\'t fit are thanked and finish early.'),
@@ -268,6 +264,81 @@ function audienceCard(a, onBuild) {
     msg,
     h('div', { class: 'row' }, button(S.guide ? 'Rebuild discussion guide' : 'Build discussion guide', { onclick: () => onBuild(save) }, { icon: true }), S.guide ? button('Back to current guide', { kind: 'secondary', onclick: () => go(`#/s/${S.id}/guide`) }) : null, button('Save', { kind: 'secondary', onclick: save })),
   );
+}
+
+// ------------------------------------------------------------------ GWI insights (visual)
+const THEME_ORDER = ['Who they are', 'Media habits', 'Attitudes', 'Behaviors', 'Brands and shopping', 'Added by you', 'Other insights'];
+const fmtIdx = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n)}%`;
+
+function indexChart(points) {
+  const rows = points.filter((p) => p.index !== null && p.index !== undefined).sort((x, y) => y.index - x.index);
+  if (!rows.length) return null;
+  const max = Math.max(20, ...rows.map((p) => Math.abs(p.index)));
+  return h('div', { class: 'idx-chart', role: 'img', 'aria-label': 'How this audience differs from the average person, one bar per insight' },
+    h('div', { class: 'idx-head' }, h('span', null, 'Less likely than average'), h('span', null, 'More likely than average')),
+    rows.map((p) => h('div', { class: 'idx-row' },
+      h('div', { class: 'idx-lab' }, p.label),
+      h('div', { class: 'idx-track' }, h('i', { class: `idx-bar ${p.index < 0 ? 'neg' : 'pos'}`, style: `width:${(Math.abs(p.index) / max) * 50}%;${p.index < 0 ? 'right' : 'left'}:50%` })),
+      h('div', { class: 'idx-val' }, fmtIdx(p.index)))));
+}
+
+function insightsCard(a, use) {
+  const points = a.profile || [];
+  const count = h('span', { class: 'small muted' });
+  const boxes = [];
+  const refresh = () => { count.textContent = `${use.size} of ${points.length} selected for the guide`; };
+  const setAll = (on) => { for (const bx of boxes) { bx.el.checked = on; bx.el.dispatchEvent(new Event('change')); } };
+
+  const card = (p) => {
+    const el = h('input', { type: 'checkbox', checked: use.has(p.url), 'aria-label': `Use "${p.label}" in the guide` });
+    const root = h('div', { class: `ins${use.has(p.url) ? '' : ' off'}` },
+      h('div', { class: 'ins-top' }, h('span', { class: 'lab' }, p.label), h('label', { class: 'check small' }, el, 'Use in guide')),
+      p.share !== null && p.share !== undefined
+        ? [h('div', { class: 'ins-big' }, `${p.share}%`, h('span', { class: 'ins-sub' }, 'of this audience')), h('div', { class: 'ins-bar' }, h('i', { style: `width:${Math.min(100, p.share)}%` }))]
+        : (p.index !== null && p.index !== undefined ? h('div', { class: 'ins-big' }, fmtIdx(p.index), h('span', { class: 'ins-sub' }, 'vs average')) : null),
+      p.share !== null && p.share !== undefined && p.index !== null && p.index !== undefined ? h('div', null, chip(`${fmtIdx(p.index)} vs average`, p.index >= 0 ? 'ok' : 'warn')) : null,
+      h('p', { class: 'small' }, p.text),
+      h('div', null, sourceLink(p.url)));
+    el.addEventListener('change', () => { if (el.checked) use.add(p.url); else use.delete(p.url); root.classList.toggle('off', !el.checked); refresh(); });
+    boxes.push({ el });
+    return root;
+  };
+
+  const themes = [...new Set(points.map((p) => p.theme || 'Other insights'))].sort((x, y) => THEME_ORDER.indexOf(x) - THEME_ORDER.indexOf(y));
+
+  const topic = h('input', { type: 'text', placeholder: 'For example: price sensitivity, or why people cancel subscriptions', 'aria-label': 'Topic to pull more GWI data on' });
+  const msg = h('div');
+  const addMore = async (btn) => {
+    if (!topic.value.trim()) { msg.replaceChildren(errorBanner(new Error('Say what you want to know more about.'))); return; }
+    btn.disabled = true;
+    msg.replaceChildren(h('p', { class: 'small muted' }, 'Asking GWI. This usually takes up to a minute.'));
+    try {
+      await api('/api/study', { id: S.id, patch: { audience: { profileUse: [...use] } } });
+      S = await api('/api/insights', { id: S.id, topic: topic.value });
+      rerender('audience');
+    } catch (e) { if (e instanceof AuthError) throw e; btn.disabled = false; msg.replaceChildren(errorBanner(e)); }
+  };
+
+  refresh();
+  const node = h('div', { class: 'card pad-lg stack-lg' },
+    h('div', null,
+      h('h2', { class: 'h4' }, `What GWI tells us about ${a.name || 'this audience'}`),
+      h('p', { class: 'small muted', style: 'margin-top:4px' }, 'Tick the insights the discussion guide should build on. Selected ones shape the hypotheses and follow-ups. Every figure links to its GWI source.')),
+    points.length
+      ? [
+        indexChart(points) ? h('div', null, h('div', { class: 'tag' }, 'How they differ from the average person'), indexChart(points)) : null,
+        h('div', { class: 'row between' }, count,
+          h('div', { class: 'row' }, h('button', { class: 'link-btn small', onclick: () => setAll(true) }, 'Select all'), h('button', { class: 'link-btn small', onclick: () => setAll(false) }, 'Clear'))),
+        themes.map((t) => h('div', { class: 'stack' },
+          h('div', { class: 'tag' }, t),
+          h('div', { class: 'ins-grid' }, points.filter((p) => (p.theme || 'Other insights') === t).map(card)))),
+      ]
+      : h('p', { class: 'muted' }, 'No verified GWI data points came back for this audience. You can ask for a specific topic below.'),
+    h('div', { class: 'stack' },
+      h('div', { class: 'tag' }, 'Want more on a topic?'),
+      h('div', { class: 'row', style: 'flex-wrap:nowrap' }, topic, button('Add GWI data', { kind: 'secondary', onclick: (e) => addMore(e.currentTarget) })),
+      msg));
+  return node;
 }
 
 // ------------------------------------------------------------------ step 2: guide

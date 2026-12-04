@@ -36,8 +36,15 @@ with sync_playwright() as p:
     page.locator("textarea").nth(2).fill("Pricing and ad tier messaging")
     shot(page, "02-brief")
     page.get_by_role("button", name="Define audience").click()
-    page.wait_for_selector("text=What GWI tells us about them", timeout=20000)
+    page.wait_for_selector("text=What GWI tells us about", timeout=20000)
     shot(page, "02-audience")
+    n_before = page.locator(".ins").count()
+    page.locator(".ins input[type=checkbox]").first.uncheck()
+    page.wait_for_selector("text=selected for the guide")
+    page.get_by_placeholder("For example: price sensitivity").fill("price sensitivity")
+    page.get_by_role("button", name="Add GWI data").click()
+    page.wait_for_function("n => document.querySelectorAll('.ins').length > n", arg=n_before, timeout=20000)
+    shot(page, "02b-audience-more")
 
     # build guide from the same page
     page.get_by_role("button", name="Build discussion guide").click()

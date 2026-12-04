@@ -50,16 +50,23 @@ export default route(async ({ body }) => {
   // generate
   const brief = s.brief || {};
   if (!String(brief.objective || '').trim()) throw httpError(400, 'Describe the research objective first');
-  const { system, messages } = guidePrompt({ audience: s.audience, brief });
+  const pinned = (s.audience.profile || []).filter((p) => p.use !== false);
+  const { system, messages } = guidePrompt({ audience: s.audience, brief, pinned });
   const { data, insightMap, mock } = await askJSON({
     kind: 'guide', system, messages, gwi: true, maxTokens: 12000,
     mockArgs: { audience: s.audience, brief },
   });
   if (!Array.isArray(data.sections) || !data.sections.length) throw httpError(502, 'The model returned an empty guide. Try again.');
+  // selected insights were verified when they were added, so they count as real sources here
+  for (const p of pinned) if (!insightMap.has(p.url) || insightMap.get(p.url) === null) insightMap.set(p.url, p.text);
   const dropped = verifyGuide(data, insightMap, mock);
+  const used = new Set([...(data.context_summary || []), ...data.sections.flatMap((x) => x.questions.flatMap((q) => q.gwi_context || []))].map((c) => c.url));
+  const unused = pinned.filter((p) => !used.has(p.url));
   data.version = (s.guide?.version || 0) + 1;
   data.estimated_minutes = brief.minutes || data.estimated_minutes || 12;
-  data.warnings = dropped ? [`${dropped} GWI data point${dropped > 1 ? 's' : ''} removed because they could not be matched to a real GWI source.`] : [];
+  data.warnings = [];
+  if (dropped) data.warnings.push(`${dropped} GWI data point${dropped > 1 ? 's' : ''} removed because they could not be matched to a real GWI source.`);
+  if (unused.length) data.warnings.push(`${unused.length} selected insight${unused.length > 1 ? 's were' : ' was'} not used in any question: ${unused.map((p) => p.label).join(', ')}. Use "Edit audience and brief" to adjust, or ask for a revision.`);
   s.guide = data;
   s.approval = null;
   s.mock = s.mock || Boolean(mock);

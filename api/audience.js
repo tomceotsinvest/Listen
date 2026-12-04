@@ -1,6 +1,6 @@
 import { route, httpError, clip } from '../lib/util.js';
 import { loadStudy, saveStudy, deriveStatus } from '../lib/study.js';
-import { askJSON, verifyPoints } from '../lib/llm.js';
+import { askJSON, verifyProfile } from '../lib/llm.js';
 import { audiencePrompt } from '../lib/prompts.js';
 
 // Step 1 (audience and brief): define the audience and profile it with GWI data.
@@ -21,7 +21,7 @@ export default route(async ({ body }) => {
     mockArgs: { description, country, saved },
   });
 
-  const { kept, dropped } = verifyPoints(data.profile, insightMap, { mock });
+  const { items, dropped } = verifyProfile(data.profile, insightMap, { mock });
   const warnings = [...(data.warnings || [])];
   if (dropped) warnings.push(`${dropped} profile point${dropped > 1 ? 's' : ''} removed because they could not be matched to a GWI source.`);
 
@@ -32,7 +32,7 @@ export default route(async ({ body }) => {
     market: data.market || country,
     sampleSize,
     gwi_audience: saved ? { found: true, id: saved.id, name: saved.name, description: saved.description, saved: true } : (data.gwi_audience || null),
-    profile: kept.map((p, i) => ({ label: data.profile?.[i]?.label || 'Insight', ...p })),
+    profile: items,
     screener: Array.isArray(data.screener) ? data.screener : [],
     prolific: {
       countries: data.prolific?.countries?.length ? data.prolific.countries : [country],

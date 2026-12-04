@@ -36,8 +36,13 @@ export default route(async ({ req, body, query }) => {
     if (a.who !== undefined) s.audience.who = clip(a.who, 600);
     if (a.screener !== undefined) s.audience.screener = a.screener;
     if (a.prolific !== undefined) s.audience.prolific = a.prolific;
+    if (Array.isArray(a.profileUse)) {
+      const use = new Set(a.profileUse.map(String));
+      s.audience.profile = (s.audience.profile || []).map((p) => ({ ...p, use: use.has(p.url) }));
+    }
     if (a.sampleSize !== undefined) s.audience.sampleSize = Math.max(1, Math.min(2000, Number(a.sampleSize) || 30));
-    if (s.guide) { s.guide.version = (s.guide.version || 1) + 1; s.approval = null; }
+    const onlySelection = Object.keys(a).every((k) => k === 'profileUse');
+    if (s.guide && !onlySelection) { s.guide.version = (s.guide.version || 1) + 1; s.approval = null; }
   }
 
   if (p.brief) {

@@ -175,3 +175,25 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--pink-80); o
 .aud-opt.on { border-color: var(--pink-80); box-shadow: 0 0 0 2px var(--pink-80) inset; }
 .aud-name { font-weight: 600; }
 .aud-desc { grid-column: 1 / -1; }
+
+.ins-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 720px) { .ins-grid { grid-template-columns: 1fr; } }
+.ins { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--n30); border-radius: 18px; background: var(--n0); }
+.ins.off { opacity: .55; }
+.ins-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ins-big { font-family: 'Ovo', serif; font-size: 40px; line-height: 1.05; color: #940045; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ins-sub { font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 13px; color: var(--n70); }
+.ins-bar { height: 8px; border-radius: 999px; background: var(--n30); overflow: hidden; }
+.ins-bar i { display: block; height: 100%; background: #FF0077; border-radius: 999px; }
+.idx-chart { display: grid; gap: 6px; }
+.idx-head { display: grid; grid-template-columns: minmax(120px, 200px) 1fr 56px; font-size: 12px; color: var(--n70); }
+.idx-head span:first-child { grid-column: 2; justify-self: start; }
+.idx-head span:last-child { grid-column: 2; justify-self: end; margin-top: -16px; }
+.idx-row { display: grid; grid-template-columns: minmax(120px, 200px) 1fr 56px; gap: 12px; align-items: center; font-size: 14px; }
+.idx-lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idx-track { position: relative; height: 18px; background: var(--n20, #f2f1f2); border-radius: 6px; }
+.idx-track::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--n60, #8a878a); }
+.idx-bar { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; }
+.idx-bar.pos { background: #FF0077; }
+.idx-bar.neg { background: #D5661B; }
+.idx-val { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
