@@ -55,7 +55,26 @@ async function listView() {
             h('div', { class: 'row' }, s.places ? chip(`${s.completes} of ${s.places} complete`) : null, s.mock ? chip('Demo') : null, chip(label, kind)));
         }))
       : h('div', { class: 'card empty' }, h('p', { class: 'h4' }, 'No studies yet'), h('p', { class: 'muted' }, 'Start with the audience you want to hear from.')),
+    connectionsCard(),
   );
+}
+
+function connectionsCard() {
+  const rows = h('div', { class: 'stack' });
+  const NAMES = { claude: 'Claude', gwi: 'GWI Spark', prolific: 'Prolific', admin: 'Admin password' };
+  const check = async (btn) => {
+    btn.disabled = true;
+    rows.replaceChildren(h('p', { class: 'small muted' }, 'Checking each connection. This can take up to a minute.'));
+    try {
+      const r = await api('/api/health');
+      rows.replaceChildren(...Object.entries(NAMES).map(([k, label]) => h('div', { class: 'row between' }, h('span', null, label), h('span', { class: 'row' }, h('span', { class: 'small muted' }, r[k]?.note || ''), chip(r[k]?.ok ? 'OK' : 'Needs attention', r[k]?.ok ? 'ok' : 'warn')))));
+    } catch (e) { if (e instanceof AuthError) throw e; rows.replaceChildren(errorBanner(e)); }
+    btn.disabled = false;
+  };
+  return h('div', { class: 'card pad-lg stack', style: 'margin-top:32px' },
+    h('div', { class: 'row between' }, h('div', null, h('h2', { class: 'h5' }, 'Connections'), h('p', { class: 'small muted' }, 'Check that Claude, GWI Spark and Prolific are reachable from this app.')),
+      button('Check connections', { kind: 'secondary', onclick: (e) => check(e.currentTarget) })),
+    rows);
 }
 
 // ------------------------------------------------------------------ study shell
@@ -140,7 +159,7 @@ function audienceStep(root) {
     results.replaceChildren(...r.audiences.map((x) => h('button', {
       type: 'button', class: `aud-opt${picked?.id === x.id ? ' on' : ''}`, 'aria-pressed': picked?.id === x.id ? 'true' : 'false',
       onclick: () => { picked = { id: x.id, name: x.name, description: x.description }; drawPicked(); drawResults(null); },
-    }, h('span', { class: 'aud-name' }, x.name), chip(TYPE[x.type] || x.type), x.description ? h('span', { class: 'small muted aud-desc' }, x.description) : null)));
+    }, h('span', { class: 'aud-name' }, x.name), h('span', { class: 'row' }, x.simulated ? chip('Simulated', 'warn') : null, chip(TYPE[x.type] || x.type)), x.description ? h('span', { class: 'small muted aud-desc' }, x.description) : null)));
   };
   const load = async () => {
     results.replaceChildren(h('p', { class: 'small muted' }, 'Loading your GWI audiences. This can take a few seconds.'));
@@ -292,7 +311,7 @@ function insightsCard(a, use) {
   const card = (p) => {
     const el = h('input', { type: 'checkbox', checked: use.has(p.url), 'aria-label': `Use "${p.label}" in the guide` });
     const root = h('div', { class: `ins${use.has(p.url) ? '' : ' off'}` },
-      h('div', { class: 'ins-top' }, h('span', { class: 'lab' }, p.label), h('label', { class: 'check small' }, el, 'Use in guide')),
+      h('div', { class: 'ins-top' }, h('span', { class: 'lab' }, p.label, p.simulated ? ' (simulated data)' : ''), h('label', { class: 'check small' }, el, 'Use in guide')),
       p.share !== null && p.share !== undefined
         ? [h('div', { class: 'ins-big' }, `${p.share}%`, h('span', { class: 'ins-sub' }, 'of this audience')), h('div', { class: 'ins-bar' }, h('i', { style: `width:${Math.min(100, p.share)}%` }))]
         : (p.index !== null && p.index !== undefined ? h('div', { class: 'ins-big' }, fmtIdx(p.index), h('span', { class: 'ins-sub' }, 'vs average')) : null),

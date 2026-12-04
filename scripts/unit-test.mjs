@@ -1,6 +1,6 @@
 // Tests for the parts that need no live keys: GWI source verification, JSON extraction, Prolific request shape.
 import assert from 'node:assert/strict';
-import { buildInsightMap, verifyPoints, parseMetrics } from '../lib/llm.js';
+import { buildInsightMap, verifyPoints, parseMetrics, verifyProfile } from '../lib/llm.js';
 import { extractJSON, deepClean } from '../lib/util.js';
 
 let n = 0;
@@ -34,6 +34,30 @@ t('metrics are parsed from the GWI sentence, not the model', () => {
   assert.deepEqual(parseMetrics('25% of people prefer horror series, making them 20% more likely to prefer this genre.'), { share: 25, index: 20 });
   assert.deepEqual(parseMetrics('55% feel neutral about ads, making them 1.1% less likely to feel this way.'), { share: 55, index: -1.1 });
   assert.deepEqual(parseMetrics('No figures here.'), { share: null, index: null });
+});
+
+// Real GWI Spark output (UK, ChatGPT users, Q1 to Q4 2026), copied from a live generate_insights call.
+const real = JSON.stringify({ results: [{ insights: [
+  { id: 'b260', is_simulated: false, text: '15% of people who visited ChatGPT in the last month use Instagram daily, making them 31% more likely to do so than the average person.', url: 'https://app.globalwebindex.com/chart-builder/insights-v2/b260dac4-ac45-4dda-9f79-61ac156760af' },
+  { id: '03d1', is_simulated: false, text: '7.2% of people who visited ChatGPT in the last month visit Reddit daily, making them 88% more likely to do so than the average person.', url: 'https://app.globalwebindex.com/chart-builder/insights-v2/03d117cc-2577-45dc-b4b2-146b96ac57f7' },
+  { id: '409d', is_simulated: false, text: '15% of people who visited ChatGPT in the last month avoid all types of advertising, making them 26% less likely to do so than the average person.', url: 'https://app.globalwebindex.com/chart-builder/insights-v2/409de533-dfd6-4238-a3ba-8d476857eda7' },
+  { id: '11ec', is_simulated: true, text: 'Among people who visited ChatGPT in the last month, 13% paid for an AI tool subscription in the last month, making them 150% more likely to do so than the average person.', url: 'https://app.globalwebindex.com/chart-builder/insights-v2/11ec535b-c1f1-4e02-a2a4-fb98e17723e5' },
+] }] });
+
+t('real GWI output: metrics, themes, simulated flag and fabricated rows', () => {
+  const m = buildInsightMap([real]);
+  const { items, dropped } = verifyProfile([
+    { label: 'Instagram', theme: 'Media habits', text: 'x', url: 'https://app.globalwebindex.com/chart-builder/insights-v2/b260dac4-ac45-4dda-9f79-61ac156760af' },
+    { label: 'Reddit', theme: 'Not a theme', text: 'x', url: 'https://app.globalwebindex.com/chart-builder/insights-v2/03d117cc-2577-45dc-b4b2-146b96ac57f7' },
+    { label: 'Ads', theme: 'Attitudes', text: 'x', url: 'https://app.globalwebindex.com/chart-builder/insights-v2/409de533-dfd6-4238-a3ba-8d476857eda7' },
+    { label: 'AI tools', theme: 'Behaviors', text: 'x', url: 'https://app.globalwebindex.com/chart-builder/insights-v2/11ec535b-c1f1-4e02-a2a4-fb98e17723e5' },
+    { label: 'Made up', theme: 'Behaviors', text: 'x', url: 'https://app.globalwebindex.com/chart-builder/insights-v2/not-real' },
+  ], m);
+  assert.equal(dropped, 1);
+  assert.deepEqual(items.map((i) => [i.share, i.index]), [[15, 31], [7.2, 88], [15, -26], [13, 150]]);
+  assert.equal(items[1].theme, 'Other insights');
+  assert.deepEqual(items.map((i) => i.simulated), [false, false, false, true]);
+  assert.ok(items[0].text.startsWith('15% of people who visited ChatGPT'));
 });
 
 t('JSON extraction handles fences and chatter', () => {

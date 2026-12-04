@@ -15,6 +15,6 @@ export default route(async ({ query }) => {
   // only keep audiences whose id really appears in the GWI tool output
   const audiences = (data.audiences || [])
     .filter((a) => a && /^[0-9a-f-]{36}$/i.test(String(a.id || '')) && (mock || raw.includes(a.id)))
-    .map((a) => ({ id: a.id, name: clip(a.name, 160), description: clip(a.description, 400), type: ['authored', 'shared', 'curated'].includes(a.type) ? a.type : 'curated' }));
+    .map((a) => ({ id: a.id, name: clip(a.name, 160), description: clip(a.description, 400), type: ['authored', 'shared', 'curated'].includes(a.type) ? a.type : 'curated', simulated: a.simulated === true }));
   return { available: true, audiences };
 }, { admin: true });
