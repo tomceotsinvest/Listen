@@ -301,6 +301,14 @@ function audienceStep(root) {
       .filter((p) => { const k = p.label.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
   };
 
+  const warnNodes = () => {
+    const all = (a?.warnings || []).filter((w) => !/\burls?\b/i.test(w) || /^No GWI insights/.test(w));
+    const crit = all.filter((w) => /^No GWI insights/.test(w));
+    const rest = all.filter((w) => !crit.includes(w));
+    return [...crit.map((w) => h('div', { class: 'banner' }, w)),
+      rest.length ? h('details', { class: 'more' }, h('summary', null, `Notes on this audience (${rest.length})`), h('div', { class: 'stack', style: 'margin-top:12px' }, rest.map((w) => h('p', { class: 'small muted' }, w)))) : null].filter(Boolean);
+  };
+
   const step1Body = () => h('div', { class: 'stack-lg' },
     h('div', { class: 'stack' },
       h('span', { class: 'lab', style: 'font-size:14px;font-weight:600' }, 'Use a saved GWI audience'),
@@ -322,7 +330,7 @@ function audienceStep(root) {
   const step2Body = () => {
     const sug = suggestions();
     return h('div', { class: 'stack-lg' },
-      ...(a?.warnings || []).map((w) => h('div', { class: 'banner' }, w)),
+      ...warnNodes(),
       field('Research objective', objective, 'The one question this research has to answer.'),
       sug.length ? h('div', { class: 'suggest stack' },
         h('div', { class: 'row between' }, h('span', { style: 'font-size:14px;font-weight:600' }, 'GWI suggests focusing on'), h('span', { class: 'small muted' }, 'Based on how this audience differs from average')),
@@ -352,7 +360,7 @@ function audienceStep(root) {
   const step3Body = () => {
     ed = screenerEd();
     return h('div', { class: 'stack-lg' },
-      ...(a?.warnings || []).map((w) => h('div', { class: 'banner' }, w)),
+      ...warnNodes(),
       insightsCard(a, use, drawAside, { bare: true }),
       ed.node,
       msg2,
