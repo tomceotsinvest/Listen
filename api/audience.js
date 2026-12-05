@@ -16,7 +16,7 @@ export default route(async ({ body }) => {
   const genders = Array.isArray(body.genders) ? body.genders.filter(Boolean) : [];
 
   const { system, messages } = audiencePrompt({ description, country, sampleSize, age, genders, topic: clip(body.topic, 300), saved });
-  const { data, insightMap, mock } = await askJSON({
+  const { data, insightMap, mock, diag } = await askJSON({
     kind: 'audience', system, messages, gwi: true, maxTokens: 4000,
     mockArgs: { description, country, saved },
   });
@@ -24,6 +24,13 @@ export default route(async ({ body }) => {
   const { items, dropped } = verifyProfile(data.profile, insightMap, { mock });
   const warnings = [...(data.warnings || [])];
   if (dropped) warnings.push(`${dropped} profile point${dropped > 1 ? 's' : ''} removed because they could not be matched to a GWI source.`);
+
+  if (!mock && !items.length) {
+    const why = diag?.errors?.length ? `GWI reported: ${diag.errors[0]}`
+      : !diag?.calls?.length ? 'The model did not call GWI at all, so check the GWI connection in Connections on the home page.'
+      : `GWI was called (${[...new Set(diag.calls)].join(', ')}) but returned no insights with source links.`;
+    warnings.unshift(`No GWI insights could be pulled for this audience. ${why}`);
+  }
 
   s.audience = {
     description,

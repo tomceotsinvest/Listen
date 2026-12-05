@@ -322,6 +322,7 @@ function audienceStep(root) {
   const step2Body = () => {
     const sug = suggestions();
     return h('div', { class: 'stack-lg' },
+      ...(a?.warnings || []).map((w) => h('div', { class: 'banner' }, w)),
       field('Research objective', objective, 'The one question this research has to answer.'),
       sug.length ? h('div', { class: 'suggest stack' },
         h('div', { class: 'row between' }, h('span', { style: 'font-size:14px;font-weight:600' }, 'GWI suggests focusing on'), h('span', { class: 'small muted' }, 'Based on how this audience differs from average')),
@@ -351,6 +352,7 @@ function audienceStep(root) {
   const step3Body = () => {
     ed = screenerEd();
     return h('div', { class: 'stack-lg' },
+      ...(a?.warnings || []).map((w) => h('div', { class: 'banner' }, w)),
       insightsCard(a, use, drawAside, { bare: true }),
       ed.node,
       msg2,
@@ -367,13 +369,13 @@ function audienceStep(root) {
   function drawAside() {
     const backed = topics.filter((t) => linked(t.label)).length;
     const own = topics.length - backed;
-    aside.replaceChildren(
+    aside.replaceChildren(...[
       h('div', { class: 'tag' }, 'Your brief so far'),
       a ? h('div', null, h('div', { class: 'small muted' }, 'Audience'), h('div', { style: 'font-weight:600' }, a.name)) : h('p', { class: 'small muted' }, 'Your audience, objective and topics appear here as you set them up.'),
       objective.value.trim() ? h('div', null, h('div', { class: 'small muted' }, 'Objective'), h('div', null, objective.value.trim().slice(0, 140) + (objective.value.trim().length > 140 ? '...' : ''))) : null,
       topics.length ? h('div', null, h('div', { class: 'small muted' }, 'Topics'), h('div', null, `${topics.length} topic${topics.length > 1 ? 's' : ''}, ${backed} backed by GWI data${own ? `, ${own} exploratory` : ''}`)) : null,
       a ? h('div', { class: 'aside-big' }, h('div', { class: 'big-num' }, String(use.size)), h('div', { class: 'small muted' }, 'GWI insights ready to carry into the guide')) : null,
-      h('div', { class: 'aside-note small muted' }, 'After the interviews, answers are compared with GWI figures for this audience, so you see where they confirm or break the data.'));
+      h('div', { class: 'aside-note small muted' }, 'After the interviews, answers are compared with GWI figures for this audience, so you see where they confirm or break the data.')].filter(Boolean));
   }
   objective.addEventListener('input', drawAside);
 
