@@ -35,7 +35,7 @@ export async function api(path, body, method) {
   return j;
 }
 
-export const sourceLink = (url) => h('a', { class: 'src', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Source');
+export const sourceLink = (url) => !/^https?:/.test(String(url || '')) ? h('span', { class: 'small muted' }, 'GWI data') : h('a', { class: 'src', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Source');
 
 export const spinner = (text) => h('div', { class: 'loading', role: 'status' }, h('div', { class: 'spinner' }), h('div', null, text));
 

@@ -127,4 +127,16 @@ await run('publish uses the transition endpoint', async () => {
   assert.deepEqual(JSON.parse(calls[0].opts.body), { action: 'PUBLISH' });
 });
 
+await run('insights without source urls are verified by exact wording', async () => {
+  const chunk = JSON.stringify({ results: [{ insights: [{ id: 'x1', text: '25% of people who used Netflix prefer horror series, making them 20% more likely than average.' }] }] });
+  const m = buildInsightMap([chunk]);
+  const { items, dropped } = verifyProfile([
+    { label: 'Horror', theme: 'Media habits', text: '25% of people who used Netflix prefer horror series, making them 20% more likely than average.', url: '' },
+    { label: 'Invented', theme: 'Media habits', text: '99% of people love everything about this invented figure here.', url: '' },
+  ], m);
+  assert.equal(items.length, 1);
+  assert.equal(dropped, 1);
+  assert.equal(items[0].share, 25);
+});
+
 console.log(`\n${n} passed`);
