@@ -197,3 +197,24 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--pink-80); o
 .idx-bar.pos { background: #FF0077; }
 .idx-bar.neg { background: #D5661B; }
 .idx-val { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.split { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.split > .main { flex: 1 1 560px; min-width: 0; }
+.split > .aside-card { flex: 0 1 340px; min-width: 280px; }
+.stepcard { border: 1px solid var(--n30); border-radius: 24px; padding: 20px 24px; background: var(--n10); }
+.stepcard.open { border: 2px solid var(--n100); background: var(--n0); padding: 32px; }
+.stepcard.locked { color: var(--n70); }
+.sn { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--pink-100); color: #fff; font-size: 15px; }
+.sn.done { background: var(--lime-50); }
+.sn.locked { background: var(--n30); color: var(--n80); }
+.suggest { background: var(--pink-10); border-radius: 20px; padding: 20px; }
+.chip-btn { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--n40); background: var(--n0); border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 15px; color: var(--n100); cursor: pointer; }
+.chip-btn.on { border: 2px solid var(--pink-100); padding: 7px 15px; font-weight: 600; }
+.chip-btn:hover { border-color: var(--n100); }
+.topic-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--n30); border-radius: 14px; padding: 12px 16px; }
+.topic-row.own { border-style: dashed; border-color: var(--n60); }
+.aside-card { border: 1px solid var(--n30); border-radius: 24px; padding: 28px; background: var(--n10); }
+.aside-big { border-top: 1px solid var(--n30); padding-top: 20px; }
+.big-num { font-family: var(--font-display); font-size: 48px; line-height: 1; color: var(--pink-deep); }
+.aside-note { background: var(--n0); border: 1px solid var(--n30); border-radius: 16px; padding: 16px; }
+details.more > summary { cursor: pointer; font-size: 15px; }

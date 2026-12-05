@@ -134,23 +134,45 @@ async function withLoading(target, text, fn) {
   try { return await fn(); } catch (e) { target.replaceChildren(...prev, errorBanner(e)); throw e; }
 }
 
-// ------------------------------------------------------------------ step 1: audience and brief
-function audienceStep(root) {
-  const a = S.audience;
-  const b = S.brief || {};
-  let picked = a?.gwi_audience?.saved ? { id: a.gwi_audience.id, name: a.gwi_audience.name, description: a.gwi_audience.description || '' } : null;
+// ------------------------------------------------------------------ step 1: audience and brief (three steps on one page)
+let nextStage = null;
+const metricText = (p) => (p.share !== null && p.share !== undefined ? `${p.share}%` : p.index !== null && p.index !== undefined ? fmtIdx(p.index) : '');
 
-  // saved GWI audiences
+function stepCard({ n, title, state, summary, onEdit, body }) {
+  const num = h('span', { class: `sn ${state}`, 'aria-hidden': 'true' }, state === 'done' ? '✓' : String(n));
+  if (state === 'open') {
+    return h('section', { class: 'stepcard open stack-lg', 'aria-label': `Step ${n}: ${title}` },
+      h('div', { class: 'row', style: 'gap:16px;flex-wrap:nowrap' }, num, h('h2', { class: 'h4' }, title)), body);
+  }
+  return h('section', { class: `stepcard ${state}`, 'aria-label': `Step ${n}: ${title}` },
+    h('div', { class: 'row between', style: 'flex-wrap:nowrap' },
+      h('div', { class: 'row', style: 'gap:16px;flex-wrap:nowrap' }, num, h('div', null, h('div', { class: 'small muted' }, `Step ${n} of 3 · ${title}`), summary)),
+      state === 'done' && onEdit ? h('button', { class: 'link-btn small', type: 'button', onclick: onEdit }, 'Edit') : null));
+}
+
+function audienceStep(root) {
+  let a = S.audience;
+  const b = S.brief || {};
+  let stage = nextStage || (!a ? 1 : b.objective ? 3 : 2);
+  nextStage = null;
+  let prevStage = stage;
+  let picked = a?.gwi_audience?.saved ? { id: a.gwi_audience.id, name: a.gwi_audience.name, description: a.gwi_audience.description || '' } : null;
+  const use = new Set((a?.profile || []).filter((p) => p.use !== false).map((p) => p.url));
+  const topics = (b.topics || []).map((label) => ({ label }));
+  const linked = (label) => (a?.profile || []).find((p) => p.label.toLowerCase() === String(label).toLowerCase());
+  const out = h('div');
+
+  // ---- step 1 inputs: saved GWI audiences
   const search = h('input', { type: 'text', placeholder: 'Search your saved GWI audiences', 'aria-label': 'Search saved GWI audiences' });
   const results = h('div', { class: 'stack' });
   const pickedBox = h('div');
   const TYPE = { authored: 'My audience', shared: 'Shared', curated: 'GWI audience' };
+  let lastList = null;
   const drawPicked = () => {
     pickedBox.replaceChildren(picked ? h('div', { class: 'banner ok row between' },
       h('div', null, h('strong', null, picked.name), picked.description ? h('div', { class: 'small muted' }, picked.description) : null),
-      h('button', { class: 'link-btn small', onclick: () => { picked = null; drawPicked(); drawResults(lastList); } }, 'Clear')) : null);
+      h('button', { class: 'link-btn small', type: 'button', onclick: () => { picked = null; drawPicked(); drawResults(lastList); } }, 'Clear')) : null);
   };
-  let lastList = null;
   const drawResults = (r) => {
     lastList = r;
     if (!r) return results.replaceChildren();
@@ -169,120 +191,209 @@ function audienceStep(root) {
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); load(); } });
   drawPicked();
 
-  // audience details
   const desc = h('textarea', { placeholder: 'For example: UK adults who watch Netflix and have thought about cancelling a streaming subscription', value: a?.description || '' });
   const country = h('select', null, COUNTRIES.map((c) => h('option', { value: c, selected: (a?.market || 'United Kingdom') === c }, c)));
   const size = h('input', { type: 'number', min: 1, max: 2000, value: a?.sampleSize || 30 });
+  const minutes = h('select', null, [8, 10, 12, 15, 20].map((m) => h('option', { value: m, selected: (b.minutes || 12) === m }, `${m} minutes`)));
   const ageMin = h('input', { type: 'number', min: 18, max: 99, placeholder: 'Min', value: a?.prolific?.age?.min || '' });
   const ageMax = h('input', { type: 'number', min: 18, max: 99, placeholder: 'Max', value: a?.prolific?.age?.max || '' });
   const genders = ['Female', 'Male'].map((g) => ({ g, el: h('input', { type: 'checkbox', checked: (a?.prolific?.genders || []).includes(g) }) }));
 
-  // brief
+  // ---- step 2 inputs: objective and topics
   const objective = h('textarea', { placeholder: 'For example: Understand what makes UK viewers keep or cancel a streaming subscription, and how they feel about an ad-supported tier.', value: b.objective || '' });
-  const decisions = h('textarea', { placeholder: 'For example: Pricing and the messaging for our ad tier launch.', value: b.decisions || '', style: 'min-height:64px' });
-  const topics = h('textarea', { placeholder: 'One topic per line, for example:\nHow they choose what to watch\nPrice and cancelling\nAttitudes to ads', value: (b.topics || []).join('\n') });
+  const decisions = h('input', { type: 'text', placeholder: 'For example: Pricing and the messaging for our ad tier launch', value: b.decisions || '' });
   const avoid = h('input', { type: 'text', placeholder: 'Optional: sensitive subjects or things not to ask', value: b.avoid || '' });
-  const minutes = h('select', null, [8, 10, 12, 15, 20].map((m) => h('option', { value: m, selected: (b.minutes || 12) === m }, `${m} minutes`)));
-  const out = h('div', { class: 'stack-lg' });
+  const newTopic = h('input', { type: 'text', placeholder: 'Add your own topic', 'aria-label': 'Add your own topic' });
+  const msg1 = h('div'); const msg2 = h('div');
 
-  const briefPatch = () => ({ objective: objective.value, decisions: decisions.value, topics: topics.value.split('\n').map((x) => x.trim()).filter(Boolean), avoid: avoid.value, minutes: Number(minutes.value) });
+  const briefPatch = () => ({ objective: objective.value, decisions: decisions.value, topics: topics.map((t) => t.label), avoid: avoid.value, minutes: Number(minutes.value) });
 
+  // ---- step 3: screener and recruitment editor
+  const screenerEd = () => {
+    const name = h('input', { type: 'text', value: a.name });
+    const who = h('textarea', { value: a.who });
+    const countries = h('input', { type: 'text', value: (a.prolific?.countries || []).join(', ') });
+    const screener = (a.screener || []).map((x) => ({ ...x }));
+    const list = h('div', { class: 'stack' });
+    const drawScreener = () => list.replaceChildren(...screener.map((sc, i) => h('div', { class: 'q-card' },
+      h('div', { class: 'row between' }, chip(sc.id || `S${i + 1}`), h('button', { class: 'link-btn danger small', type: 'button', onclick: () => { screener.splice(i, 1); drawScreener(); } }, 'Remove')),
+      h('div', { class: 'stack', style: 'margin-top:10px' },
+        field('Must be true', h('input', { type: 'text', value: sc.criterion, oninput: (e) => { sc.criterion = e.target.value; } })),
+        field('How the interviewer checks it', h('textarea', { value: sc.ask, oninput: (e) => { sc.ask = e.target.value; } }))))));
+    drawScreener();
+    const node = h('details', { class: 'more' },
+      h('summary', null, 'Audience details, screener and recruitment'),
+      h('div', { class: 'stack-lg', style: 'margin-top:16px' },
+        (a.warnings || []).map((w) => h('div', { class: 'banner' }, w)),
+        field('Audience name', name), field('Who they are', who),
+        a.feasibility ? h('p', { class: 'small muted' }, a.feasibility) : null,
+        h('div', { class: 'stack' }, h('h3', { class: 'h5' }, 'Screener'),
+          h('p', { class: 'small muted' }, 'Prolific can only pre-filter on basic demographics. Anything about behavior is checked by the interviewer in the first minute, and people who do not fit are thanked and finish early.'),
+          list, button('Add a screener question', { kind: 'secondary', onclick: () => { screener.push({ id: `S${screener.length + 1}`, criterion: '', ask: '', qualify_if: '' }); drawScreener(); } })),
+        field('Prolific country filter', countries, 'Comma separated. Matched to Prolific\'s own country names when you create the draft.')));
+    const collect = () => ({
+      name: name.value, who: who.value,
+      screener: screener.filter((x) => x.criterion.trim() || x.ask.trim()).map((x, i) => ({ ...x, id: x.id || `S${i + 1}` })),
+      prolific: { countries: countries.value.split(',').map((x) => x.trim()).filter(Boolean), age: a.prolific?.age || null, genders: a.prolific?.genders || null },
+    });
+    return { node, collect };
+  };
+  let ed = null;
+
+  const saveAll = async () => {
+    try {
+      S = await api('/api/study', { id: S.id, patch: { brief: briefPatch(), audience: { profileUse: [...use], ...(ed ? ed.collect() : {}) } } });
+      a = S.audience;
+      return true;
+    } catch (e) { if (e instanceof AuthError) throw e; msg2.replaceChildren(errorBanner(e)); return false; }
+  };
+
+  // ---- actions
   const define = async () => {
-    if (!picked && !desc.value.trim()) { out.replaceChildren(errorBanner(new Error('Choose a saved GWI audience or describe who you want to hear from first.'))); return; }
-    const form = [...root.childNodes];
+    if (!picked && !desc.value.trim()) { msg1.replaceChildren(errorBanner(new Error('Choose a saved GWI audience or describe who you want to hear from first.'))); return; }
+    const keep = [...root.childNodes];
     root.replaceChildren(spinner('Defining the audience and profiling it with live GWI data. This usually takes up to a minute.'));
     try {
       S = await api('/api/study', { id: S.id, patch: { brief: briefPatch() } });
       S = await api('/api/audience', {
         id: S.id, description: desc.value, country: country.value, sampleSize: Number(size.value) || 30, savedAudience: picked,
-        age: { min: ageMin.value, max: ageMax.value }, genders: genders.filter((x) => x.el.checked).map((x) => x.g), topic: objective.value.slice(0, 280),
+        age: { min: ageMin.value, max: ageMax.value }, genders: genders.filter((x) => x.el.checked).map((x) => x.g), topic: (desc.value || picked?.name || '').slice(0, 280),
       });
+      nextStage = 2;
       rerender('audience');
-    } catch (e) { root.replaceChildren(...form); out.replaceChildren(errorBanner(e)); }
+    } catch (e) { if (e instanceof AuthError) throw e; root.replaceChildren(...keep); msg1.replaceChildren(errorBanner(e)); }
   };
 
-  const buildGuide = async (saveAudience) => {
-    if (!objective.value.trim()) { out.replaceChildren(errorBanner(new Error('Describe the research objective first.'))); objective.focus(); return; }
+  const toEvidence = async (btn) => {
+    if (!objective.value.trim()) { msg2.replaceChildren(errorBanner(new Error('Describe the research objective first.'))); objective.focus(); return; }
+    btn.disabled = true;
+    msg2.replaceChildren();
+    if (await saveAll()) { stage = 3; draw(); } else btn.disabled = false;
+  };
+
+  const buildGuide = async () => {
+    if (!objective.value.trim()) { msg2.replaceChildren(errorBanner(new Error('Describe the research objective first.'))); return; }
     if (S.guide && !confirm('This replaces the current guide, including any edits you made. Continue?')) return;
-    if (!(await saveAudience())) return;
-    const form = [...root.childNodes];
+    if (!(await saveAll())) return;
+    const keep = [...root.childNodes];
     root.replaceChildren(spinner('Building the discussion guide from live GWI data. This usually takes one to two minutes.'));
     try {
-      S = await api('/api/study', { id: S.id, patch: { brief: briefPatch() } });
       S = await api('/api/guide', { id: S.id, action: 'generate' });
       go(`#/s/${S.id}/guide`);
-    } catch (e) { root.replaceChildren(...form); out.replaceChildren(errorBanner(e)); }
+    } catch (e) { if (e instanceof AuthError) throw e; root.replaceChildren(...keep); msg2.replaceChildren(errorBanner(e)); }
   };
 
-  root.replaceChildren(h('div', { class: 'stack-lg' },
-    h('div', { class: 'card pad-lg stack' },
-      h('h2', { class: 'h4' }, 'Who do you want to hear from?'),
-      h('div', { class: 'stack' },
-        h('span', { class: 'lab', style: 'display:block;font-size:14px;font-weight:600' }, 'Use a saved GWI audience'),
-        h('div', { class: 'row', style: 'flex-wrap:nowrap' }, search, button('Search', { kind: 'secondary', onclick: load })),
-        h('p', { class: 'small muted' }, 'Pick one you or your team already built in GWI. Leave empty to describe a new audience instead.'),
-        pickedBox, results),
-      field(picked ? 'Anything to add (optional)' : 'Or describe the audience', desc, 'Describe it in plain words. GWI data then defines and profiles it, and the interviewer screens for it.'),
-      h('div', { class: 'grid three' },
-        field('Market', country), field('Completes wanted', size, 'Number of finished interviews.'),
-        field('Age range', h('div', { class: 'row', style: 'flex-wrap:nowrap' }, ageMin, ageMax), 'Optional Prolific pre-filter.')),
-      h('div', null, h('span', { class: 'lab', style: 'display:block;font-size:14px;font-weight:600;margin-bottom:6px' }, 'Gender pre-filter (optional)'),
-        h('div', { class: 'row' }, genders.map((x) => h('label', { class: 'check' }, x.el, x.g))))),
-    h('div', { class: 'card pad-lg stack-lg' },
-      h('h2', { class: 'h4' }, 'What do you need to learn?'),
+  const addTopic = (label) => {
+    const t = String(label || '').trim();
+    if (!t || topics.some((x) => x.label.toLowerCase() === t.toLowerCase())) return;
+    topics.push({ label: t });
+    const p = linked(t); if (p) use.add(p.url);
+    draw();
+  };
+  newTopic.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addTopic(newTopic.value); } });
+
+  // ---- pieces
+  const suggestions = () => {
+    const seen = new Set();
+    return [...(a?.profile || [])].sort((x, y) => Math.abs(y.index ?? 0) - Math.abs(x.index ?? 0) || (y.share ?? 0) - (x.share ?? 0))
+      .filter((p) => { const k = p.label.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
+  };
+
+  const step1Body = () => h('div', { class: 'stack-lg' },
+    h('div', { class: 'stack' },
+      h('span', { class: 'lab', style: 'font-size:14px;font-weight:600' }, 'Use a saved GWI audience'),
+      h('div', { class: 'row', style: 'flex-wrap:nowrap' }, search, button('Search', { kind: 'secondary', onclick: load })),
+      h('p', { class: 'small muted' }, 'Pick one you or your team already built in GWI. Or describe a new audience below.'),
+      pickedBox, results),
+    field(picked ? 'Anything to add (optional)' : 'Or describe the audience', desc, 'In plain words. GWI data then defines and profiles it, and the interviewer screens for it.'),
+    h('div', { class: 'grid three' }, field('Market', country), field('Completes', size), field('Interview length', minutes)),
+    h('details', { class: 'more' }, h('summary', null, 'More options: age and gender pre-filters'),
+      h('div', { class: 'stack', style: 'margin-top:12px' },
+        field('Age range', h('div', { class: 'row', style: 'flex-wrap:nowrap' }, ageMin, ageMax), 'Optional Prolific pre-filter.'),
+        h('div', null, h('span', { class: 'lab', style: 'display:block;font-size:14px;font-weight:600;margin-bottom:6px' }, 'Gender'),
+          h('div', { class: 'row' }, genders.map((x) => h('label', { class: 'check' }, x.el, x.g)))))),
+    msg1,
+    h('div', { class: 'row' },
+      button(a ? 'Redefine audience' : 'Define audience', { onclick: define, icon: true }),
+      a ? button('Cancel', { kind: 'secondary', onclick: () => { stage = prevStage; draw(); } }) : null));
+
+  const step2Body = () => {
+    const sug = suggestions();
+    return h('div', { class: 'stack-lg' },
       field('Research objective', objective, 'The one question this research has to answer.'),
-      field('Decisions it informs', decisions),
-      field('Topics to cover', topics),
-      h('div', { class: 'grid two' }, field('Interview length', minutes), field('Be careful about', avoid))),
-    out,
-    h('div', null, button(a ? 'Redefine audience' : 'Define audience', { onclick: define, icon: true })),
-    a ? audienceCard(a, buildGuide) : null,
-  ));
-}
-
-function audienceCard(a, onBuild) {
-  const name = h('input', { type: 'text', value: a.name });
-  const who = h('textarea', { value: a.who });
-  const countries = h('input', { type: 'text', value: (a.prolific?.countries || []).join(', ') });
-  const screener = (a.screener || []).map((x) => ({ ...x }));
-  const list = h('div', { class: 'stack' });
-  const msg = h('div');
-  const use = new Set((a.profile || []).filter((p) => p.use !== false).map((p) => p.url));
-
-  const drawScreener = () => list.replaceChildren(...screener.map((s, i) => h('div', { class: 'q-card' },
-    h('div', { class: 'row between' }, chip(s.id || `S${i + 1}`), h('button', { class: 'link-btn danger small', onclick: () => { screener.splice(i, 1); drawScreener(); } }, 'Remove')),
-    h('div', { class: 'stack', style: 'margin-top:10px' },
-      field('Must be true', h('input', { type: 'text', value: s.criterion, oninput: (e) => { s.criterion = e.target.value; } })),
-      field('How the interviewer checks it', h('textarea', { value: s.ask, oninput: (e) => { s.ask = e.target.value; } }))))));
-  drawScreener();
-
-  const save = async () => {
-    try {
-      S = await api('/api/study', { id: S.id, patch: { audience: {
-        profileUse: [...use], name: name.value, who: who.value, screener: screener.filter((s) => s.criterion.trim() || s.ask.trim()).map((s, i) => ({ ...s, id: s.id || `S${i + 1}` })),
-        prolific: { countries: countries.value.split(',').map((x) => x.trim()).filter(Boolean), age: a.prolific?.age || null, genders: a.prolific?.genders || null },
-      } } });
-      msg.replaceChildren(h('div', { class: 'banner ok' }, 'Saved.'));
-      return true;
-    } catch (e) { msg.replaceChildren(errorBanner(e)); return false; }
+      sug.length ? h('div', { class: 'suggest stack' },
+        h('div', { class: 'row between' }, h('span', { style: 'font-size:14px;font-weight:600' }, 'GWI suggests focusing on'), h('span', { class: 'small muted' }, 'Based on how this audience differs from average')),
+        h('div', { class: 'row' }, sug.map((p) => {
+          const on = topics.some((t) => t.label.toLowerCase() === p.label.toLowerCase());
+          return h('button', { type: 'button', class: `chip-btn${on ? ' on' : ''}`, 'aria-pressed': on ? 'true' : 'false', onclick: () => {
+            if (on) topics.splice(topics.findIndex((t) => t.label.toLowerCase() === p.label.toLowerCase()), 1); else { topics.push({ label: p.label }); use.add(p.url); }
+            draw();
+          } }, h('span', { 'aria-hidden': 'true' }, on ? '✓' : '+'), p.label, h('span', { class: 'muted' }, metricText(p)));
+        }))) : null,
+      h('div', { class: 'stack' },
+        h('span', { style: 'font-size:14px;font-weight:600' }, 'Topics to cover'),
+        topics.length ? topics.map((t, i) => {
+          const p = linked(t.label);
+          return h('div', { class: `topic-row${p ? '' : ' own'}` },
+            h('div', null, h('div', { style: 'font-weight:600' }, t.label),
+              p ? h('div', { class: 'small muted' }, p.text, ' ', sourceLink(p.url)) : h('div', { class: 'small muted' }, 'Your topic. No GWI baseline yet, so it will be marked exploratory.')),
+            h('button', { class: 'link-btn small', type: 'button', 'aria-label': `Remove ${t.label}`, onclick: () => { topics.splice(i, 1); draw(); } }, 'Remove'));
+        }) : h('p', { class: 'small muted' }, 'Pick from the GWI suggestions above or add your own.'),
+        h('div', { class: 'row', style: 'flex-wrap:nowrap' }, newTopic, button('Add', { kind: 'secondary', onclick: () => addTopic(newTopic.value) }))),
+      h('details', { class: 'more' }, h('summary', null, 'Decisions it informs, topics to avoid'),
+        h('div', { class: 'stack', style: 'margin-top:12px' }, field('Decisions it informs', decisions), field('Be careful about', avoid))),
+      msg2,
+      h('div', null, button('Next: choose evidence', { onclick: (e) => toEvidence(e.currentTarget), icon: true })));
   };
 
-  return h('div', { class: 'stack-lg' },
-    h('div', { class: 'card pad-lg accent stack' },
-      h('div', { class: 'row' }, chip(a.market), a.gwi_audience?.found ? chip(`GWI audience: ${a.gwi_audience.name}`, 'ok') : chip('No exact GWI audience match', 'warn')),
-      field('Audience name', name), field('Who they are', who),
-      a.feasibility ? h('p', { class: 'muted' }, a.feasibility) : null,
-      (a.warnings || []).map((w) => h('div', { class: 'banner' }, w))),
-    insightsCard(a, use),
-    h('div', { class: 'card pad-lg stack' },
-      h('h2', { class: 'h4' }, 'Screener'),
-      h('p', { class: 'small muted' }, 'Prolific can only pre-filter on basic demographics. Anything about behavior is checked by the interviewer in the first minute, and people who don\'t fit are thanked and finish early.'),
-      list,
-      button('Add a screener question', { kind: 'secondary', onclick: () => { screener.push({ id: `S${screener.length + 1}`, criterion: '', ask: '', qualify_if: '' }); drawScreener(); } }),
-      field('Prolific country filter', countries, 'Comma separated. Matched to Prolific\'s own country names when you create the draft.')),
-    msg,
-    h('div', { class: 'row' }, button(S.guide ? 'Rebuild discussion guide' : 'Build discussion guide', { onclick: () => onBuild(save) }, { icon: true }), S.guide ? button('Back to current guide', { kind: 'secondary', onclick: () => go(`#/s/${S.id}/guide`) }) : null, button('Save', { kind: 'secondary', onclick: save })),
-  );
+  const step3Body = () => {
+    ed = screenerEd();
+    return h('div', { class: 'stack-lg' },
+      insightsCard(a, use, drawAside, { bare: true }),
+      ed.node,
+      msg2,
+      h('div', { class: 'row' },
+        button(S.guide ? 'Rebuild discussion guide' : 'Build discussion guide', { onclick: buildGuide }, { icon: true }),
+        S.guide ? button('Back to current guide', { kind: 'secondary', onclick: () => go(`#/s/${S.id}/guide`) }) : null,
+        button('Save', { kind: 'secondary', onclick: async () => { if (await saveAll()) msg2.replaceChildren(h('div', { class: 'banner ok' }, 'Saved.')); } })));
+  };
+
+  const main = h('div', { class: 'main stack' });
+  const aside = h('aside', { class: 'aside-card stack', 'aria-label': 'Your brief so far' });
+  const sub1 = () => [a?.gwi_audience?.found ? 'GWI audience' : null, a?.market, `${a?.sampleSize || size.value} completes`, `${minutes.value}`].filter(Boolean).join(' · ');
+
+  function drawAside() {
+    const backed = topics.filter((t) => linked(t.label)).length;
+    const own = topics.length - backed;
+    aside.replaceChildren(
+      h('div', { class: 'tag' }, 'Your brief so far'),
+      a ? h('div', null, h('div', { class: 'small muted' }, 'Audience'), h('div', { style: 'font-weight:600' }, a.name)) : h('p', { class: 'small muted' }, 'Your audience, objective and topics appear here as you set them up.'),
+      objective.value.trim() ? h('div', null, h('div', { class: 'small muted' }, 'Objective'), h('div', null, objective.value.trim().slice(0, 140) + (objective.value.trim().length > 140 ? '...' : ''))) : null,
+      topics.length ? h('div', null, h('div', { class: 'small muted' }, 'Topics'), h('div', null, `${topics.length} topic${topics.length > 1 ? 's' : ''}, ${backed} backed by GWI data${own ? `, ${own} exploratory` : ''}`)) : null,
+      a ? h('div', { class: 'aside-big' }, h('div', { class: 'big-num' }, String(use.size)), h('div', { class: 'small muted' }, 'GWI insights ready to carry into the guide')) : null,
+      h('div', { class: 'aside-note small muted' }, 'After the interviews, answers are compared with GWI figures for this audience, so you see where they confirm or break the data.'));
+  }
+  objective.addEventListener('input', drawAside);
+
+  function draw() {
+    const s1 = stage === 1 ? 'open' : 'done';
+    const s2 = !a ? 'locked' : stage === 2 ? 'open' : stage > 2 ? 'done' : 'locked';
+    const s3 = !a ? 'locked' : stage === 3 ? 'open' : 'locked';
+    main.replaceChildren(
+      out,
+      stepCard({ n: 1, title: 'Audience', state: s1, body: s1 === 'open' ? step1Body() : null,
+        summary: h('div', null, h('div', { style: 'font-size:18px;font-weight:600' }, a?.name || ''), h('div', { class: 'small muted' }, sub1())),
+        onEdit: () => { prevStage = stage; stage = 1; draw(); } }),
+      stepCard({ n: 2, title: 'Objective', state: s2, body: s2 === 'open' ? step2Body() : null,
+        summary: s2 === 'done' ? h('div', null, h('div', { style: 'font-weight:600' }, (objective.value.trim().slice(0, 110) || 'Objective') + (objective.value.trim().length > 110 ? '...' : '')), h('div', { class: 'small muted' }, `${topics.length} topic${topics.length === 1 ? '' : 's'}`)) : h('div', { class: 'small muted' }, 'What you need to learn, with GWI suggestions. Opens after step 1.'),
+        onEdit: () => { prevStage = stage; stage = 2; draw(); } }),
+      stepCard({ n: 3, title: 'Evidence for the guide', state: s3, body: s3 === 'open' ? step3Body() : null,
+        summary: h('div', { class: 'small muted' }, 'Review the GWI insights the interviewer will start from. Opens after step 2.') }));
+    drawAside();
+  }
+
+  draw();
+  root.replaceChildren(h('div', { class: 'split' }, main, aside));
 }
 
 // ------------------------------------------------------------------ GWI insights (visual)
@@ -301,11 +412,11 @@ function indexChart(points) {
       h('div', { class: 'idx-val' }, fmtIdx(p.index)))));
 }
 
-function insightsCard(a, use) {
+function insightsCard(a, use, onChange = () => {}, { bare = false } = {}) {
   const points = a.profile || [];
   const count = h('span', { class: 'small muted' });
   const boxes = [];
-  const refresh = () => { count.textContent = `${use.size} of ${points.length} selected for the guide`; };
+  const refresh = () => { count.textContent = `${use.size} of ${points.length} selected for the guide`; onChange(); };
   const setAll = (on) => { for (const bx of boxes) { bx.el.checked = on; bx.el.dispatchEvent(new Event('change')); } };
 
   const card = (p) => {
@@ -339,10 +450,10 @@ function insightsCard(a, use) {
   };
 
   refresh();
-  const node = h('div', { class: 'card pad-lg stack-lg' },
+  const node = h('div', { class: bare ? 'stack-lg' : 'card pad-lg stack-lg' },
     h('div', null,
-      h('h2', { class: 'h4' }, `What GWI tells us about ${a.name || 'this audience'}`),
-      h('p', { class: 'small muted', style: 'margin-top:4px' }, 'Tick the insights the discussion guide should build on. Selected ones shape the hypotheses and follow-ups. Every figure links to its GWI source.')),
+      bare ? null : h('h2', { class: 'h4' }, `What GWI tells us about ${a.name || 'this audience'}`),
+      h('p', { class: 'small muted', style: bare ? '' : 'margin-top:4px' }, 'Tick the insights the discussion guide should build on. Selected ones shape the hypotheses and follow-ups. Every figure links to its GWI source.')),
     points.length
       ? [
         indexChart(points) ? h('div', null, h('div', { class: 'tag' }, 'How they differ from the average person'), indexChart(points)) : null,

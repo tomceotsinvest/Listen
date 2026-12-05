@@ -27,16 +27,22 @@ with sync_playwright() as p:
     page.get_by_role("button", name="New study").click()
     page.wait_for_selector("textarea")
     page.locator("textarea").first.fill("UK adults who watch Netflix and have thought about cancelling a streaming subscription")
-    # saved GWI audience picker
+    # step 1: saved GWI audience picker
     page.get_by_role("button", name="Search").click()
     page.wait_for_selector(".aud-opt")
     page.locator(".aud-opt", has_text="Streaming cancellers").click()
     page.locator(".banner.ok", has_text="Streaming cancellers").wait_for()
-    page.locator("textarea").nth(1).fill("Understand what makes UK viewers keep or cancel a streaming subscription, and how they feel about ads.")
-    page.locator("textarea").nth(2).fill("Pricing and ad tier messaging")
-    shot(page, "02-brief")
+    shot(page, "02-step1")
     page.get_by_role("button", name="Define audience").click()
-    page.wait_for_selector("text=What GWI tells us about", timeout=20000)
+    # step 2: objective and GWI suggested topics
+    page.wait_for_selector("text=GWI suggests focusing on", timeout=20000)
+    page.get_by_label("Research objective").fill("Understand what makes UK viewers keep or cancel a streaming subscription, and how they feel about ads.")
+    page.locator(".chip-btn").first.click()
+    page.wait_for_selector(".topic-row")
+    shot(page, "02-step2")
+    page.get_by_role("button", name="Next: choose evidence").click()
+    # step 3: evidence
+    page.wait_for_selector(".ins", timeout=20000)
     shot(page, "02-audience")
     n_before = page.locator(".ins").count()
     page.locator(".ins input[type=checkbox]").first.uncheck()
@@ -45,10 +51,8 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Add GWI data").click()
     page.wait_for_function("n => document.querySelectorAll('.ins').length > n", arg=n_before, timeout=20000)
     shot(page, "02b-audience-more")
-
-    # build guide from the same page
     page.get_by_role("button", name="Build discussion guide").click()
-    page.wait_for_selector("text=Opening message", timeout=20000)
+    page.wait_for_selector("text=Opening message", timeout=30000)
     shot(page, "03-guide")
 
     # edit a question => dirty save bar
