@@ -51,7 +51,7 @@ export default route(async ({ body }) => {
   const brief = s.brief || {};
   if (!String(brief.objective || '').trim()) throw httpError(400, 'Describe the research objective first');
   const pinned = (s.audience.profile || []).filter((p) => p.use !== false);
-  const { system, messages } = guidePrompt({ audience: s.audience, brief, pinned });
+  const { system, messages } = guidePrompt({ audience: s.audience, brief, pinned, hypotheses: s.audience.narrative?.useHypotheses ? s.audience.narrative.implications : [] });
   const { data, insightMap, mock } = await askJSON({
     kind: 'guide', system, messages, gwi: true, maxTokens: 12000,
     mockArgs: { audience: s.audience, brief },

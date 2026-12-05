@@ -42,6 +42,7 @@ with sync_playwright() as p:
     shot(page, "02-step2")
     page.get_by_role("button", name="Next: choose evidence").click()
     # step 3: evidence
+    page.wait_for_selector("text=The audience in short", timeout=20000)
     page.wait_for_selector(".ins", timeout=20000)
     shot(page, "02-audience")
     n_before = page.locator(".ins").count()

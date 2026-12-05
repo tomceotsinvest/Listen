@@ -357,10 +357,47 @@ function audienceStep(root) {
       h('div', null, button('Next: choose evidence', { onclick: (e) => toEvidence(e.currentTarget), icon: true })));
   };
 
+  const narrativeCard = () => {
+    const box = h('div');
+    const gen = async () => {
+      box.replaceChildren(spinner('Writing the audience read from the GWI insights. This takes a few seconds.'));
+      try { S = await api('/api/narrative', { id: S.id }); a = S.audience; paint(); }
+      catch (e) { if (e instanceof AuthError) throw e; box.replaceChildren(h('div', { class: 'stack' }, errorBanner(e), button('Try again', { kind: 'secondary', onclick: gen }))); }
+    };
+    const paint = () => {
+      const n = a.narrative;
+      if (!n) return gen();
+      const byUrl = new Map((a.profile || []).map((p) => [p.url, p]));
+      const setTheme = (t, on) => { for (const u of t.insights) (on ? use.add(u) : use.delete(u)); drawAside(); };
+      box.replaceChildren(h('div', { class: 'stack-lg' },
+        h('div', { class: 'suggest stack' },
+          h('div', { class: 'tag' }, 'The audience in short'),
+          h('p', { style: 'font-family:var(--font-display);font-size:24px;line-height:1.4' }, n.summary),
+          h('div', { class: 'row between' }, h('span', { class: 'small muted' }, `Written by Claude from ${(a.profile || []).length} GWI insights. Every figure is checked against them.`), button('Regenerate', { kind: 'secondary', onclick: gen }))),
+        h('div', { class: 'stack' }, h('div', { style: 'font-size:14px;font-weight:600' }, 'The detail, by theme'),
+          h('div', { class: 'small muted' }, 'Tick what the discussion guide should build on. The figures are GWI, the wording around them is written for this study.')),
+        ...n.themes.map((t) => {
+          const pts = t.insights.map((u) => byUrl.get(u)).filter(Boolean);
+          const cb = h('input', { type: 'checkbox', checked: t.insights.every((u) => use.has(u)), onchange: (e) => setTheme(t, e.target.checked) });
+          return h('div', { class: 'q-card stack' },
+            h('div', { class: 'row between' }, h('div', { class: 'row' }, h('h3', { class: 'h5' }, t.title), chip(t.theme)), h('label', { class: 'check' }, cb, 'Use in guide')),
+            h('p', { style: 'font-size:17px;line-height:1.6' }, t.body),
+            h('div', { class: 'row', style: 'gap:24px;border-top:1px solid var(--n30);padding-top:12px' }, pts.map((p) => h('span', null, h('span', { style: 'font-family:var(--font-display);font-size:22px;color:var(--pink-deep)' }, metricText(p) || ''), ' ', h('span', { class: 'small muted' }, p.label), ' ', sourceLink(p.url)))));
+        }),
+        n.implications?.length ? h('div', { class: 'stack', style: 'border:1px dashed var(--n60);border-radius:20px;padding:24px' },
+          h('div', { class: 'tag' }, 'What this means for your research'),
+          h('ul', { style: 'padding-left:20px', class: 'stack' }, n.implications.map((x) => h('li', null, x))),
+          h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: Boolean(n.useHypotheses), onchange: async (e) => { n.useHypotheses = e.target.checked; try { S = await api('/api/study', { id: S.id, patch: { audience: { useHypotheses: e.target.checked } } }); a = S.audience; } catch (err) { if (err instanceof AuthError) throw err; } } }), 'Add these as starting hypotheses in the guide')) : null));
+    };
+    if ((a.profile || []).length) paint();
+    return box;
+  };
+
   const step3Body = () => {
     ed = screenerEd();
     return h('div', { class: 'stack-lg' },
       ...warnNodes(),
+      narrativeCard(),
       insightsCard(a, use, drawAside, { bare: true }),
       ed.node,
       msg2,

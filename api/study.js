@@ -40,8 +40,9 @@ export default route(async ({ req, body, query }) => {
       const use = new Set(a.profileUse.map(String));
       s.audience.profile = (s.audience.profile || []).map((p) => ({ ...p, use: use.has(p.url) }));
     }
+    if (a.useHypotheses !== undefined && s.audience.narrative) s.audience.narrative.useHypotheses = Boolean(a.useHypotheses);
     if (a.sampleSize !== undefined) s.audience.sampleSize = Math.max(1, Math.min(2000, Number(a.sampleSize) || 30));
-    const onlySelection = Object.keys(a).every((k) => k === 'profileUse');
+    const onlySelection = Object.keys(a).every((k) => k === 'profileUse' || k === 'useHypotheses');
     if (s.guide && !onlySelection) { s.guide.version = (s.guide.version || 1) + 1; s.approval = null; }
   }
 
