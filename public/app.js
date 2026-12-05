@@ -169,9 +169,9 @@ function audienceStep(root) {
   const TYPE = { authored: 'My audience', shared: 'Shared', curated: 'GWI audience' };
   let lastList = null;
   const drawPicked = () => {
-    pickedBox.replaceChildren(picked ? h('div', { class: 'banner ok row between' },
+    pickedBox.replaceChildren(...(picked ? [h('div', { class: 'banner ok row between' },
       h('div', null, h('strong', null, picked.name), picked.description ? h('div', { class: 'small muted' }, picked.description) : null),
-      h('button', { class: 'link-btn small', type: 'button', onclick: () => { picked = null; drawPicked(); drawResults(lastList); } }, 'Clear')) : null);
+      h('button', { class: 'link-btn small', type: 'button', onclick: () => { picked = null; drawPicked(); drawResults(lastList); } }, 'Clear'))] : []));
   };
   const drawResults = (r) => {
     lastList = r;
@@ -183,10 +183,12 @@ function audienceStep(root) {
       onclick: () => { picked = { id: x.id, name: x.name, description: x.description }; drawPicked(); drawResults(null); },
     }, h('span', { class: 'aud-name' }, x.name), h('span', { class: 'row' }, x.simulated ? chip('Simulated', 'warn') : null, chip(TYPE[x.type] || x.type)), x.description ? h('span', { class: 'small muted aud-desc' }, x.description) : null)));
   };
-  const load = async () => {
-    results.replaceChildren(h('p', { class: 'small muted' }, 'Loading your GWI audiences. This can take a few seconds.'));
+  const load = async (btn) => {
+    if (btn) btn.disabled = true;
+    results.replaceChildren(spinner('Searching your GWI audiences. This can take a few seconds.'));
     try { drawResults(await api(`/api/gwi-audiences?q=${encodeURIComponent(search.value.trim())}`)); }
     catch (e) { if (e instanceof AuthError) throw e; results.replaceChildren(errorBanner(e)); }
+    if (btn) btn.disabled = false;
   };
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); load(); } });
   drawPicked();
@@ -302,7 +304,7 @@ function audienceStep(root) {
   const step1Body = () => h('div', { class: 'stack-lg' },
     h('div', { class: 'stack' },
       h('span', { class: 'lab', style: 'font-size:14px;font-weight:600' }, 'Use a saved GWI audience'),
-      h('div', { class: 'row', style: 'flex-wrap:nowrap' }, search, button('Search', { kind: 'secondary', onclick: load })),
+      h('div', { class: 'row', style: 'flex-wrap:nowrap' }, search, button('Search', { kind: 'secondary', onclick: (e) => load(e.currentTarget) })),
       h('p', { class: 'small muted' }, 'Pick one you or your team already built in GWI. Or describe a new audience below.'),
       pickedBox, results),
     field(picked ? 'Anything to add (optional)' : 'Or describe the audience', desc, 'In plain words. GWI data then defines and profiles it, and the interviewer screens for it.'),
