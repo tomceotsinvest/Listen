@@ -446,7 +446,7 @@ function audienceStep(root) {
 }
 
 // ------------------------------------------------------------------ GWI insights (visual)
-const THEME_ORDER = ['Who they are', 'Media habits', 'Attitudes', 'Behaviors', 'Brands and shopping', 'Added by you', 'Other insights'];
+const THEME_ORDER = ['Personality and outlook', 'Values and motivations', 'Who they are', 'Media habits', 'Attitudes', 'Behaviors', 'Brands and shopping', 'Added by you', 'Other insights'];
 const fmtIdx = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n)}%`;
 
 function indexChart(points) {
