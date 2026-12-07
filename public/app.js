@@ -468,22 +468,23 @@ function insightsCard(a, use, onChange = () => {}, { bare = false } = {}) {
   const refresh = () => { count.textContent = `${use.size} of ${points.length} selected for the guide`; onChange(); };
   const setAll = (on) => { for (const bx of boxes) { bx.el.checked = on; bx.el.dispatchEvent(new Event('change')); } };
 
-  const card = (p) => {
+  const TONES = ['pink', 'lime', 'purple'];
+  const card = (p, i) => {
     const el = h('input', { type: 'checkbox', checked: use.has(p.url), 'aria-label': `Use "${p.label}" in the guide` });
-    const root = h('div', { class: `ins${use.has(p.url) ? '' : ' off'}` },
-      h('div', { class: 'ins-top' }, h('span', { class: 'lab' }, p.label, p.simulated ? ' (simulated data)' : ''), h('label', { class: 'check small' }, el, 'Use in guide')),
-      p.share !== null && p.share !== undefined
-        ? [h('div', { class: 'ins-big' }, `${p.share}%`, h('span', { class: 'ins-sub' }, 'of this audience')), h('div', { class: 'ins-bar' }, h('i', { style: `width:${Math.min(100, p.share)}%` }))]
-        : (p.index !== null && p.index !== undefined ? h('div', { class: 'ins-big' }, fmtIdx(p.index), h('span', { class: 'ins-sub' }, 'vs average')) : null),
-      p.share !== null && p.share !== undefined && p.index !== null && p.index !== undefined ? h('div', null, chip(`${fmtIdx(p.index)} vs average`, p.index >= 0 ? 'ok' : 'warn')) : null,
-      h('p', { class: 'small' }, p.text),
-      h('div', null, sourceLink(p.url)));
+    const big = p.share !== null && p.share !== undefined ? `${p.share}%` : p.index !== null && p.index !== undefined ? fmtIdx(p.index) : '';
+    const pill = p.index !== null && p.index !== undefined ? `${fmtIdx(p.index)} vs average` : p.share !== null && p.share !== undefined ? 'of this audience' : '';
+    const root = h('div', { class: `tile ${TONES[i % 3]}${use.has(p.url) ? '' : ' off'}`, title: p.text },
+      h('div', { class: 'tile-top' }, h('span', { class: 'tile-theme' }, p.theme || 'Insight'), h('label', { class: 'tile-tick', title: 'Use in guide' }, el, h('span', { class: 'tile-box', 'aria-hidden': 'true' }, '✓'))),
+      big ? h('div', { class: 'tile-num' }, big) : null,
+      h('div', { class: 'tile-label' }, p.label, p.simulated ? ' (simulated)' : ''),
+      h('p', { class: 'tile-text' }, p.text),
+      h('div', { class: 'tile-foot' }, pill ? h('span', { class: 'tile-pill' }, pill) : h('span'), sourceLink(p.url)));
     el.addEventListener('change', () => { if (el.checked) use.add(p.url); else use.delete(p.url); root.classList.toggle('off', !el.checked); refresh(); });
     boxes.push({ el });
     return root;
   };
 
-  const themes = [...new Set(points.map((p) => p.theme || 'Other insights'))].sort((x, y) => THEME_ORDER.indexOf(x) - THEME_ORDER.indexOf(y));
+  const sorted = [...points].sort((x, y) => THEME_ORDER.indexOf(x.theme || 'Other insights') - THEME_ORDER.indexOf(y.theme || 'Other insights'));
 
   const topic = h('input', { type: 'text', placeholder: 'For example: price sensitivity, or why people cancel subscriptions', 'aria-label': 'Topic to pull more GWI data on' });
   const msg = h('div');
@@ -505,12 +506,10 @@ function insightsCard(a, use, onChange = () => {}, { bare = false } = {}) {
       h('p', { class: 'small muted', style: bare ? '' : 'margin-top:4px' }, 'Tick the insights the discussion guide should build on. Selected ones shape the hypotheses and follow-ups. Every figure links to its GWI source.')),
     points.length
       ? [
-        indexChart(points) ? h('div', null, h('div', { class: 'tag' }, 'How they differ from the average person'), indexChart(points)) : null,
         h('div', { class: 'row between' }, count,
           h('div', { class: 'row' }, h('button', { class: 'link-btn small', onclick: () => setAll(true) }, 'Select all'), h('button', { class: 'link-btn small', onclick: () => setAll(false) }, 'Clear'))),
-        themes.map((t) => h('div', { class: 'stack' },
-          h('div', { class: 'tag' }, t),
-          h('div', { class: 'ins-grid' }, points.filter((p) => (p.theme || 'Other insights') === t).map(card)))),
+        h('div', { class: 'tile-grid' }, sorted.map(card),
+          h('button', { type: 'button', class: 'tile add', onclick: () => topic.focus() }, h('span', { class: 'tile-plus', 'aria-hidden': 'true' }, '+'), h('span', { class: 'tile-label' }, 'Add GWI data'), h('span', { class: 'small muted' }, 'Pull more insights on any topic'))),
       ]
       : h('p', { class: 'muted' }, 'No verified GWI data points came back for this audience. You can ask for a specific topic below.'),
     h('div', { class: 'stack' },
