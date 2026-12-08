@@ -80,6 +80,7 @@ function connectionsCard() {
 // ------------------------------------------------------------------ study shell
 const STEPS = [
   { key: 'audience', label: 'Audience and brief' },
+  { key: 'context', label: 'Context' },
   { key: 'guide', label: 'Discussion guide' },
   { key: 'signoff', label: 'Sign-off' },
   { key: 'deliver', label: 'Deliver' },
@@ -89,7 +90,8 @@ const STEPS = [
 function stepState(s) {
   const has = { audience: !!s.audience, brief: !!s.brief?.objective, guide: !!s.guide, ok: approvedNow(s), drafted: !!s.delivery?.prolificId, live: !!s.delivery?.published };
   return {
-    audience: { done: has.audience, open: true },
+    audience: { done: has.audience && has.brief, open: true },
+    context: { done: has.guide, open: has.audience && has.brief },
     guide: { done: has.guide, open: has.guide || (has.audience && has.brief) },
     signoff: { done: has.ok, open: has.guide },
     deliver: { done: has.live, open: has.ok || has.drafted },
@@ -121,7 +123,7 @@ async function studyView(id, step) {
         h('span', { class: 'n' }, st[x.key].done && x.key !== step ? '✓' : String(i + 1)), x.label)))),
     body,
   );
-  const views = { audience: audienceStep, guide: guideStep, signoff: signoffStep, deliver: deliverStep, results: (b) => renderResults(S, b) };
+  const views = { audience: (b) => audienceStep(b, 'brief'), context: (b) => audienceStep(b, 'context'), guide: guideStep, signoff: signoffStep, deliver: deliverStep, results: (b) => renderResults(S, b) };
   try { await views[step](body); } catch (e) { if (e instanceof AuthError) throw e; body.replaceChildren(errorBanner(e)); }
 }
 
@@ -138,7 +140,7 @@ async function withLoading(target, text, fn) {
 let nextStage = null;
 const metricText = (p) => (p.share !== null && p.share !== undefined ? `${p.share}%` : p.index !== null && p.index !== undefined ? fmtIdx(p.index) : '');
 
-function stepCard({ n, title, state, summary, onEdit, body }) {
+function stepCard({ n, title, state, summary, onEdit, body, total = 2 }) {
   const num = h('span', { class: `sn ${state}`, 'aria-hidden': 'true' }, state === 'done' ? '✓' : String(n));
   if (state === 'open') {
     return h('section', { class: 'stepcard open stack-lg', 'aria-label': `Step ${n}: ${title}` },
@@ -146,14 +148,14 @@ function stepCard({ n, title, state, summary, onEdit, body }) {
   }
   return h('section', { class: `stepcard ${state}`, 'aria-label': `Step ${n}: ${title}` },
     h('div', { class: 'row between', style: 'flex-wrap:nowrap' },
-      h('div', { class: 'row', style: 'gap:16px;flex-wrap:nowrap' }, num, h('div', null, h('div', { class: 'small muted' }, `Step ${n} of 3 · ${title}`), summary)),
+      h('div', { class: 'row', style: 'gap:16px;flex-wrap:nowrap' }, num, h('div', null, h('div', { class: 'small muted' }, `Step ${n} of ${total} · ${title}`), summary)),
       state === 'done' && onEdit ? h('button', { class: 'link-btn small', type: 'button', onclick: onEdit }, 'Edit') : null));
 }
 
-function audienceStep(root) {
+function audienceStep(root, mode = 'brief') {
   let a = S.audience;
   const b = S.brief || {};
-  let stage = nextStage || (!a ? 1 : b.objective ? 3 : 2);
+  let stage = mode === 'context' ? 3 : (nextStage || (!a ? 1 : 2));
   nextStage = null;
   let prevStage = stage;
   let picked = a?.gwi_audience?.saved ? { id: a.gwi_audience.id, name: a.gwi_audience.name, description: a.gwi_audience.description || '' } : null;
@@ -270,7 +272,7 @@ function audienceStep(root) {
     if (!objective.value.trim()) { msg2.replaceChildren(errorBanner(new Error('Describe the research objective first.'))); objective.focus(); return; }
     btn.disabled = true;
     msg2.replaceChildren();
-    if (await saveAll()) { stage = 3; draw(); } else btn.disabled = false;
+    if (await saveAll()) go(`#/s/${S.id}/context`); else btn.disabled = false;
   };
 
   const buildGuide = async () => {
@@ -289,6 +291,7 @@ function audienceStep(root) {
     const t = String(label || '').trim();
     if (!t || topics.some((x) => x.label.toLowerCase() === t.toLowerCase())) return;
     topics.push({ label: t });
+    newTopic.value = '';
     const p = linked(t); if (p) use.add(p.url);
     draw();
   };
@@ -328,33 +331,20 @@ function audienceStep(root) {
       a ? button('Cancel', { kind: 'secondary', onclick: () => { stage = prevStage; draw(); } }) : null));
 
   const step2Body = () => {
-    const sug = suggestions();
     return h('div', { class: 'stack-lg' },
-      ...warnNodes(),
       field('Research objective', objective, 'The one question this research has to answer.'),
-      sug.length ? h('div', { class: 'suggest stack' },
-        h('div', { class: 'row between' }, h('span', { style: 'font-size:14px;font-weight:600' }, 'GWI suggests focusing on'), h('span', { class: 'small muted' }, 'Based on how this audience differs from average')),
-        h('div', { class: 'row' }, sug.map((p) => {
-          const on = topics.some((t) => t.label.toLowerCase() === p.label.toLowerCase());
-          return h('button', { type: 'button', class: `chip-btn${on ? ' on' : ''}`, 'aria-pressed': on ? 'true' : 'false', onclick: () => {
-            if (on) topics.splice(topics.findIndex((t) => t.label.toLowerCase() === p.label.toLowerCase()), 1); else { topics.push({ label: p.label }); use.add(p.url); }
-            draw();
-          } }, h('span', { 'aria-hidden': 'true' }, on ? '✓' : '+'), p.label, h('span', { class: 'muted' }, metricText(p)));
-        }))) : null,
       h('div', { class: 'stack' },
         h('span', { style: 'font-size:14px;font-weight:600' }, 'Topics to cover'),
         topics.length ? topics.map((t, i) => {
-          const p = linked(t.label);
-          return h('div', { class: `topic-row${p ? '' : ' own'}` },
-            h('div', null, h('div', { style: 'font-weight:600' }, t.label),
-              p ? h('div', { class: 'small muted' }, p.text, ' ', sourceLink(p.url)) : h('div', { class: 'small muted' }, 'Your topic. No GWI baseline yet, so it will be marked exploratory.')),
+          return h('div', { class: 'topic-row' },
+            h('div', { style: 'font-weight:600' }, t.label),
             h('button', { class: 'link-btn small', type: 'button', 'aria-label': `Remove ${t.label}`, onclick: () => { topics.splice(i, 1); draw(); } }, 'Remove'));
-        }) : h('p', { class: 'small muted' }, 'Pick from the GWI suggestions above or add your own.'),
+        }) : h('p', { class: 'small muted' }, 'Add the topics you want the interviews to cover. GWI will suggest more on the next step.'),
         h('div', { class: 'row', style: 'flex-wrap:nowrap' }, newTopic, button('Add', { kind: 'secondary', onclick: () => addTopic(newTopic.value) }))),
       h('details', { class: 'more' }, h('summary', null, 'Decisions it informs, topics to avoid'),
         h('div', { class: 'stack', style: 'margin-top:12px' }, field('Decisions it informs', decisions), field('Be careful about', avoid))),
       msg2,
-      h('div', null, button('Next: choose evidence', { onclick: (e) => toEvidence(e.currentTarget), icon: true })));
+      h('div', null, button('Next: add context', { onclick: (e) => toEvidence(e.currentTarget), icon: true })));
   };
 
   const narrativeCard = () => {
@@ -393,10 +383,31 @@ function audienceStep(root) {
     return box;
   };
 
+  const suggestBlock = () => {
+    const box = h('div');
+    const paint = () => {
+      const sug = suggestions();
+      if (!sug.length) return box.replaceChildren();
+      box.replaceChildren(h('div', { class: 'suggest stack' },
+        h('div', { class: 'row between' }, h('span', { style: 'font-size:14px;font-weight:600' }, 'GWI suggests focusing on'), h('span', { class: 'small muted' }, 'Based on how this audience differs from average')),
+        h('div', { class: 'row' }, sug.map((p) => {
+          const on = topics.some((t) => t.label.toLowerCase() === p.label.toLowerCase());
+          return h('button', { type: 'button', class: `chip-btn${on ? ' on' : ''}`, 'aria-pressed': on ? 'true' : 'false', onclick: () => {
+            if (on) topics.splice(topics.findIndex((t) => t.label.toLowerCase() === p.label.toLowerCase()), 1); else { topics.push({ label: p.label }); use.add(p.url); }
+            paint(); drawAside();
+          } }, h('span', { 'aria-hidden': 'true' }, on ? '✓' : '+'), p.label, h('span', { class: 'muted' }, metricText(p)));
+        })),
+        topics.length ? h('p', { class: 'small muted' }, `${topics.length} topic${topics.length > 1 ? 's' : ''} selected. They are saved with the study and shape the guide.`) : null));
+    };
+    paint();
+    return box;
+  };
+
   const step3Body = () => {
     ed = screenerEd();
     return h('div', { class: 'stack-lg' },
       ...warnNodes(),
+      suggestBlock(),
       narrativeCard(),
       insightsCard(a, use, drawAside, { bare: true }),
       ed.node,
@@ -418,26 +429,36 @@ function audienceStep(root) {
       h('div', { class: 'tag' }, 'Your brief so far'),
       a ? h('div', null, h('div', { class: 'small muted' }, 'Audience'), h('div', { style: 'font-weight:600' }, a.name)) : h('p', { class: 'small muted' }, 'Your audience, objective and topics appear here as you set them up.'),
       objective.value.trim() ? h('div', null, h('div', { class: 'small muted' }, 'Objective'), h('div', null, objective.value.trim().slice(0, 140) + (objective.value.trim().length > 140 ? '...' : ''))) : null,
-      topics.length ? h('div', null, h('div', { class: 'small muted' }, 'Topics'), h('div', null, `${topics.length} topic${topics.length > 1 ? 's' : ''}, ${backed} backed by GWI data${own ? `, ${own} exploratory` : ''}`)) : null,
-      a ? h('div', { class: 'aside-big' }, h('div', { class: 'big-num' }, String(use.size)), h('div', { class: 'small muted' }, 'GWI insights ready to carry into the guide')) : null,
-      h('div', { class: 'aside-note small muted' }, 'After the interviews, answers are compared with GWI figures for this audience, so you see where they confirm or break the data.')].filter(Boolean));
+      topics.length ? h('div', null, h('div', { class: 'small muted' }, 'Topics'), h('div', null, mode === 'context' ? `${topics.length} topic${topics.length > 1 ? 's' : ''}, ${backed} backed by GWI data${own ? `, ${own} exploratory` : ''}` : topics.map((t) => t.label).join(', '))) : null,
+      a && mode === 'context' ? h('div', { class: 'aside-big' }, h('div', { class: 'big-num' }, String(use.size)), h('div', { class: 'small muted' }, 'GWI insights ready to carry into the guide')) : null,
+      mode === 'context' ? h('div', { class: 'aside-note small muted' }, 'After the interviews, answers are compared with GWI figures for this audience, so you see where they confirm or break the data.') : null].filter(Boolean));
   }
   objective.addEventListener('input', drawAside);
 
   function draw() {
+    if (mode === 'context') {
+      const back = (st) => () => { nextStage = st; go(`#/s/${S.id}/audience`); };
+      main.replaceChildren(
+        out,
+        h('section', { class: 'stepcard done', 'aria-label': 'Audience and brief' },
+          h('div', { class: 'row between', style: 'flex-wrap:nowrap' },
+            h('div', null, h('div', { class: 'small muted' }, 'Audience and brief'), h('div', { style: 'font-size:18px;font-weight:600' }, a?.name || ''),
+              h('div', { class: 'small muted' }, `${(objective.value.trim().slice(0, 120) || '')}${objective.value.trim().length > 120 ? '...' : ''}`)),
+            h('button', { class: 'link-btn small', type: 'button', onclick: back(2) }, 'Edit'))),
+        stepCard({ n: 1, title: 'Context', state: 'open', body: step3Body(), total: 1 }));
+      drawAside();
+      return;
+    }
     const s1 = stage === 1 ? 'open' : 'done';
-    const s2 = !a ? 'locked' : stage === 2 ? 'open' : stage > 2 ? 'done' : 'locked';
-    const s3 = !a ? 'locked' : stage === 3 ? 'open' : 'locked';
+    const s2 = !a ? 'locked' : stage === 2 ? 'open' : 'done';
     main.replaceChildren(
       out,
       stepCard({ n: 1, title: 'Audience', state: s1, body: s1 === 'open' ? step1Body() : null,
         summary: h('div', null, h('div', { style: 'font-size:18px;font-weight:600' }, a?.name || ''), h('div', { class: 'small muted' }, sub1())),
         onEdit: () => { prevStage = stage; stage = 1; draw(); } }),
       stepCard({ n: 2, title: 'Objective', state: s2, body: s2 === 'open' ? step2Body() : null,
-        summary: s2 === 'done' ? h('div', null, h('div', { style: 'font-weight:600' }, (objective.value.trim().slice(0, 110) || 'Objective') + (objective.value.trim().length > 110 ? '...' : '')), h('div', { class: 'small muted' }, `${topics.length} topic${topics.length === 1 ? '' : 's'}`)) : h('div', { class: 'small muted' }, 'What you need to learn, with GWI suggestions. Opens after step 1.'),
-        onEdit: () => { prevStage = stage; stage = 2; draw(); } }),
-      stepCard({ n: 3, title: 'Evidence for the guide', state: s3, body: s3 === 'open' ? step3Body() : null,
-        summary: h('div', { class: 'small muted' }, 'Review the GWI insights the interviewer will start from. Opens after step 2.') }));
+        summary: s2 === 'done' ? h('div', null, h('div', { style: 'font-weight:600' }, (objective.value.trim().slice(0, 110) || 'Objective') + (objective.value.trim().length > 110 ? '...' : '')), h('div', { class: 'small muted' }, `${topics.length} topic${topics.length === 1 ? '' : 's'}`)) : h('div', { class: 'small muted' }, 'What you need to learn. Opens after step 1.'),
+        onEdit: () => { prevStage = stage; stage = 2; draw(); } }));
     drawAside();
   }
 
@@ -495,7 +516,7 @@ function insightsCard(a, use, onChange = () => {}, { bare = false } = {}) {
     try {
       await api('/api/study', { id: S.id, patch: { audience: { profileUse: [...use] } } });
       S = await api('/api/insights', { id: S.id, topic: topic.value });
-      rerender('audience');
+      rerender('context');
     } catch (e) { if (e instanceof AuthError) throw e; btn.disabled = false; msg.replaceChildren(errorBanner(e)); }
   };
 

@@ -34,14 +34,18 @@ with sync_playwright() as p:
     page.locator(".banner.ok", has_text="Streaming cancellers").wait_for()
     shot(page, "02-step1")
     page.get_by_role("button", name="Define audience").click()
-    # step 2: objective and GWI suggested topics
-    page.wait_for_selector("text=GWI suggests focusing on", timeout=20000)
+    # step 2: objective and topics (no GWI evidence on this page)
+    page.wait_for_selector("text=Research objective", timeout=20000)
     page.get_by_label("Research objective").fill("Understand what makes UK viewers keep or cancel a streaming subscription, and how they feel about ads.")
-    page.locator(".chip-btn").first.click()
+    page.get_by_label("Add your own topic").fill("Ad tiers")
+    page.get_by_role("button", name="Add", exact=True).click()
     page.wait_for_selector(".topic-row")
+    assert page.locator("text=GWI suggests focusing on").count() == 0
     shot(page, "02-step2")
-    page.get_by_role("button", name="Next: choose evidence").click()
-    # step 3: evidence
+    page.get_by_role("button", name="Next: add context").click()
+    # Context page: suggestions, written read, tiles
+    page.wait_for_selector("text=GWI suggests focusing on", timeout=20000)
+    page.locator(".chip-btn").first.click()
     page.wait_for_selector("text=The audience in short", timeout=20000)
     page.wait_for_selector(".tile", timeout=20000)
     shot(page, "02-audience")
