@@ -1,3 +1,4 @@
+import { buildReport, exportPdf, exportDocx, exportPptx } from './export.js';
 import { h, api, button, chip, spinner, sourceLink, AuthError, VIZ } from './ui.js';
 
 const pct = (x) => (x === null || x === undefined ? 'n/a' : `${Math.round(x * 100)}%`);
@@ -37,8 +38,20 @@ function draw(S, R, root) {
 
   const analyseBtn = button(R.pending_analysis ? `Analyze ${R.pending_analysis} new interview${R.pending_analysis === 1 ? '' : 's'}` : 'Refresh synthesis', { onclick: (e) => analyse(e.currentTarget), icon: true });
 
+  const exportMenu = () => {
+    const rep = buildReport(S, R);
+    const run = (fn) => (e) => { try { fn(rep); e.currentTarget.closest('details').open = false; } catch (err) { msg.replaceChildren(h('div', { class: 'banner error' }, err.message)); } };
+    return h('details', { class: 'menu' },
+      h('summary', { class: 'btn secondary' }, 'Export'),
+      h('div', { class: 'menu-pop stack' },
+        h('button', { type: 'button', class: 'menu-item', onclick: run(exportPdf) }, h('b', null, 'PDF'), h('span', { class: 'small muted' }, 'Opens the print dialog. Choose Save as PDF.')),
+        h('button', { type: 'button', class: 'menu-item', onclick: run(exportDocx) }, h('b', null, 'Word or Google Doc'), h('span', { class: 'small muted' }, 'Downloads a .docx. In Google Drive, upload it and open with Google Docs.')),
+        h('button', { type: 'button', class: 'menu-item', onclick: run(exportPptx) }, h('b', null, 'PowerPoint or Google Slides'), h('span', { class: 'small muted' }, 'Downloads a .pptx. In Google Drive, upload it and open with Google Slides.'))));
+  };
+
   root.replaceChildren(h('div', { class: 'stack-lg' },
     msg,
+    syn ? h('div', { class: 'row', style: 'justify-content:flex-end' }, exportMenu()) : null,
     h('div', { class: 'grid five' },
       tile(String(k.completed), 'Completes', k.places ? `of ${k.places} wanted` : null),
       tile(String(k.screened_out), 'Screened out', 'Did not fit the audience'),
