@@ -40,10 +40,11 @@ function draw(S, R, root) {
 
   const exportMenu = () => {
     const rep = buildReport(S, R);
-    const run = (fn) => (e) => { try { fn(rep); e.currentTarget.closest('details').open = false; } catch (err) { msg.replaceChildren(h('div', { class: 'banner error' }, err.message)); } };
+    const run = (fn) => (e) => { try { if (!rep) throw new Error('Analyze the interviews first. Export uses the written findings.'); fn(rep); e.currentTarget.closest('details').open = false; } catch (err) { msg.replaceChildren(h('div', { class: 'banner error' }, err.message)); } };
     return h('details', { class: 'menu' },
       h('summary', { class: 'btn secondary' }, 'Export'),
       h('div', { class: 'menu-pop stack' },
+        rep ? null : h('p', { class: 'small muted', style: 'padding:8px 16px' }, 'Available once the interviews have been analyzed.'),
         h('button', { type: 'button', class: 'menu-item', onclick: run(exportPdf) }, h('b', null, 'PDF'), h('span', { class: 'small muted' }, 'Opens the print dialog. Choose Save as PDF.')),
         h('button', { type: 'button', class: 'menu-item', onclick: run(exportDocx) }, h('b', null, 'Word or Google Doc'), h('span', { class: 'small muted' }, 'Downloads a .docx. In Google Drive, upload it and open with Google Docs.')),
         h('button', { type: 'button', class: 'menu-item', onclick: run(exportPptx) }, h('b', null, 'PowerPoint or Google Slides'), h('span', { class: 'small muted' }, 'Downloads a .pptx. In Google Drive, upload it and open with Google Slides.'))));
@@ -51,7 +52,7 @@ function draw(S, R, root) {
 
   root.replaceChildren(h('div', { class: 'stack-lg' },
     msg,
-    syn ? h('div', { class: 'row', style: 'justify-content:flex-end' }, exportMenu()) : null,
+    h('div', { class: 'row', style: 'justify-content:flex-end' }, exportMenu()),
     h('div', { class: 'grid five' },
       tile(String(k.completed), 'Completes', k.places ? `of ${k.places} wanted` : null),
       tile(String(k.screened_out), 'Screened out', 'Did not fit the audience'),
