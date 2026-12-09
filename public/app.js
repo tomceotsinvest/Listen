@@ -48,11 +48,22 @@ async function listView() {
     studies.length
       ? h('div', null, studies.map((s) => {
           const [label, kind] = statusLabel[s.status] || [s.status, ''];
-          return h('a', { class: 'study-row', href: `#/s/${s.id}/${s.status === 'live' || s.status === 'complete' ? 'results' : 'audience'}` },
-            h('div', null,
-              h('div', { class: 'h5' }, s.name),
-              h('div', { class: 'small muted' }, [s.audience, `Updated ${fmtDate(s.updatedAt)}`].filter(Boolean).join(' · '))),
-            h('div', { class: 'row' }, s.places ? chip(`${s.completes} of ${s.places} complete`) : null, s.mock ? chip('Demo') : null, chip(label, kind)));
+          const live = s.status === 'live';
+          const remove = async (e) => {
+            e.preventDefault(); e.stopPropagation();
+            const detail = s.interviews ? ` This also deletes ${s.interviews} interview${s.interviews === 1 ? '' : 's'} and their transcripts.` : '';
+            const prol = s.onProlific ? ' Anything already created on Prolific stays there and is not removed.' : '';
+            if (!confirm(`Remove "${s.name}"?${detail}${prol} This cannot be undone.`)) return;
+            try { await api('/api/studies', { action: 'delete', id: s.id }); listView(); }
+            catch (err) { if (err instanceof AuthError) throw err; alert(err.message); }
+          };
+          return h('div', { class: 'study-wrap' },
+            h('a', { class: 'study-row', href: `#/s/${s.id}/${s.status === 'live' || s.status === 'complete' ? 'results' : 'audience'}` },
+              h('div', null,
+                h('div', { class: 'h5' }, s.name),
+                h('div', { class: 'small muted' }, [s.audience, `Updated ${fmtDate(s.updatedAt)}`].filter(Boolean).join(' · '))),
+              h('div', { class: 'row' }, s.places ? chip(`${s.completes} of ${s.places} complete`) : null, s.mock ? chip('Demo') : null, chip(label, kind))),
+            h('button', { type: 'button', class: 'link-btn danger small study-remove', 'aria-label': `Remove ${s.name}`, title: live ? 'Live on Prolific. Pause or close it there first.' : 'Remove study', disabled: live, onclick: remove }, 'Remove'));
         }))
       : h('div', { class: 'card empty' }, h('p', { class: 'h4' }, 'No studies yet'), h('p', { class: 'muted' }, 'Start with the audience you want to hear from.')),
     connectionsCard(),

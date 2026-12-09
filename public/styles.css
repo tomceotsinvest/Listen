@@ -128,7 +128,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--pink-80); o
 /* ---------- study list */
 .study-row { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 20px 24px; background: var(--n0); border: 1px solid var(--n30); border-radius: 18px; text-decoration: none; color: inherit; }
 .study-row:hover { border-color: var(--n100); color: inherit; }
-.study-row + .study-row { margin-top: 12px; }
+.study-wrap + .study-wrap { margin-top: 12px; }
 
 /* ---------- data viz (Editorial palette, bars rounded both ends, values right, no baselines) */
 .bars { display: grid; gap: 10px; }
@@ -247,3 +247,7 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .menu-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 340px; background: var(--n0); border: 1px solid var(--n30); border-radius: 20px; padding: 8px; box-shadow: 0 12px 32px rgba(30,27,26,.12); gap: 0; }
 .menu-item { display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; background: transparent; padding: 12px 16px; border-radius: 14px; font: inherit; color: var(--n100); cursor: pointer; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--n20); }
+
+.study-wrap { display: flex; align-items: center; gap: 12px; }
+.study-wrap > .study-row { flex: 1; min-width: 0; }
+.study-remove:disabled { opacity: .4; cursor: not-allowed; }
