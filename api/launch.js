@@ -78,4 +78,4 @@ export default route(async ({ req, body, query }) => {
   }
 
   throw httpError(400, 'Unknown action');
-});
+}, { admin: 'strict' });

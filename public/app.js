@@ -37,11 +37,14 @@ function loginView() {
 async function listView() {
   show(spinner('Loading studies'));
   const { studies } = await api('/api/studies');
+  const cfg = await fetch('/api/config').then((r) => r.json()).catch(() => ({}));
+  const testMode = Boolean(cfg.open) && !adminKey();
   const create = async () => {
     const s = await api('/api/studies', { name: '' });
     go(`#/s/${s.id}/audience`);
   };
   show(
+    testMode ? h('div', { class: 'banner', style: 'margin-bottom:24px' }, h('strong', null, 'Internal test mode. '), 'You can build studies, preview interviews and read results. Publishing to Prolific, removing studies and connection checks need the admin password. ', h('button', { class: 'link-btn', type: 'button', onclick: loginView }, 'Admin sign in')) : null,
     h('div', { class: 'row between', style: 'margin-bottom:32px' },
       h('div', null, h('h1', { class: 'h-display' }, 'Studies'), h('p', { class: 'body-md muted', style: 'margin:8px 0 0' }, 'Define an audience, build a guide from GWI data, and listen at scale.')),
       button('New study', { onclick: create, icon: true })),
@@ -63,10 +66,10 @@ async function listView() {
                 h('div', { class: 'h5' }, s.name),
                 h('div', { class: 'small muted' }, [s.audience, `Updated ${fmtDate(s.updatedAt)}`].filter(Boolean).join(' · '))),
               h('div', { class: 'row' }, s.places ? chip(`${s.completes} of ${s.places} complete`) : null, s.mock ? chip('Demo') : null, chip(label, kind))),
-            h('button', { type: 'button', class: 'link-btn danger small study-remove', 'aria-label': `Remove ${s.name}`, title: live ? 'Live on Prolific. Pause or close it there first.' : 'Remove study', disabled: live, onclick: remove }, 'Remove'));
+            testMode ? null : h('button', { type: 'button', class: 'link-btn danger small study-remove', 'aria-label': `Remove ${s.name}`, title: live ? 'Live on Prolific. Pause or close it there first.' : 'Remove study', disabled: live, onclick: remove }, 'Remove'));
         }))
       : h('div', { class: 'card empty' }, h('p', { class: 'h4' }, 'No studies yet'), h('p', { class: 'muted' }, 'Start with the audience you want to hear from.')),
-    connectionsCard(),
+    testMode ? null : connectionsCard(),
   );
 }
 

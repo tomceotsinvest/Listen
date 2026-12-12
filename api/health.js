@@ -40,4 +40,4 @@ export default route(async () => {
 
   out.admin = { ok: Boolean(process.env.ADMIN_PASSWORD), note: process.env.ADMIN_PASSWORD ? 'Set' : 'ADMIN_PASSWORD is not set' };
   return out;
-});
+}, { admin: 'strict' });
